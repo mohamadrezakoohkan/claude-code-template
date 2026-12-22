@@ -72,6 +72,7 @@ tests/          full purchases, from find to receive
 - **Run:** `npm run dev` starts the database container and the backend.
 - **Shop page:** `npm run page` shows the page in a normal browser, while `npm run dev` runs. It also lists how to see each failure.
 - **Claude app:** the Claude app starts `backend/start-stdio.ts` itself. "Add the shop to the Claude app" in `PRODUCT_RULES.md` says how to set that up.
+- **Preview:** `npm run preview` builds the whole shop as static files in `tests/preview/built/`, to publish as a private Claude artifact and see the shop away from this computer. It serves one person on one device over one database connection, so it never proves that stock or payments are safe when buyers come at the same time, and agents cannot reach it.
 - **Test:** `npm test` runs the full purchase tests. It needs Docker too, and never touches the development data.
 - **Typecheck:** `npm run typecheck` checks the types.
 

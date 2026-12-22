@@ -1,0 +1,125 @@
+// The preview runs the shop on other parts than the real one: tests/preview/. These tests run them without a browser.
+
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { type TestContext, test } from 'node:test';
+import { PGlite } from '@electric-sql/pglite';
+import { buildPreview } from './preview/build.ts';
+import { Pool } from './preview/pg-stand-in.ts';
+import { openShopOnPglite } from './preview/shop-on-pglite.ts';
+import { ebookId, lessonId, type OrderResult, paymentFor, placeOrder, testNow, tinId, toolCallsOf } from './test-shop.ts';
+
+const lessonStart = '2027-01-05T10:00:00+01:00';
+
+async function openDatabase(t: TestContext): Promise<PGlite> {
+  const database = await PGlite.create();
+  t.after(() => database.close());
+  return database;
+}
+
+test('the shop works on the database of the preview: a mixed purchase, refusals and a payment that is undone', async (t) => {
+  const { db, client } = await openShopOnPglite(await openDatabase(t), 0, () => testNow);
+  const shop = toolCallsOf(client);
+  const readStockAndPayments = async () =>
+    (await db.query('SELECT stock, (SELECT count(*) FROM payments) AS payments FROM products WHERE id = $1', [tinId])).rows[0];
+
+  const everyType = { [ebookId]: 1, [tinId]: 2, [lessonId]: lessonStart };
+  const order = await placeOrder(shop, everyType);
+  const tooLate = await placeOrder(shop, everyType);
+  const { purchase_code } = order;
+  assert.match(
+    await shop.callAndFail('set_quantity', { purchase_code, product_id: tinId, quantity: 26 }),
+    /has only 25 left/,
+  );
+  assert.match(await shop.callAndFail('pay_order', { ...paymentFor(order), simulate_decline: true }), /declined/);
+  assert.deepEqual(await readStockAndPayments(), { stock: 25, payments: '0' });
+
+  const paid = await shop.call<OrderResult>('pay_order', paymentFor(order));
+  assert.equal(paid.total_euro_cents, 490 + 2 * 1850 + 3500);
+  assert.deepEqual(await readStockAndPayments(), { stock: 23, payments: '1' });
+  const file = await shop.call<{ content: string }>('get_file', { purchase_code, product_id: ebookId });
+  assert.equal(file.content, await readFile(new URL('../database/sample-ebook.txt', import.meta.url), 'utf8'));
+  const received = await shop.call<OrderResult>('collect_parcel', { purchase_code });
+  assert.ok(received.parcel?.collected_at);
+  assert.equal(received.items.find((item) => item.product_id === lessonId)?.status, 'booked');
+
+  // This payment takes the tins and is recorded, and only then finds that the time of the lesson is taken.
+  assert.match(await shop.callAndFail('pay_order', paymentFor(tooLate)), /taken by another buyer/);
+  assert.deepEqual(await readStockAndPayments(), { stock: 23, payments: '1' });
+});
+
+test('on the one connection of the preview, everybody waits for an open transaction, but not forever', async (t) => {
+  const pool = new Pool(await openDatabase(t), 0.2);
+  await pool.query('CREATE TABLE notes (text text)');
+
+  const transaction = await pool.connect();
+  await transaction.query('BEGIN');
+  await transaction.query('INSERT INTO notes VALUES ($1)', ['undone']);
+  const waiting = pool.query('SELECT text FROM notes');
+  await assert.rejects(transaction.query('SELECT 1 / 0'), /division by zero/);
+  transaction.release(true);
+  assert.deepEqual((await waiting).rows, [], 'the query waited, and the failed transaction changed nothing');
+
+  const slowTransaction = await pool.connect();
+  await slowTransaction.query('BEGIN');
+  await slowTransaction.query('INSERT INTO notes VALUES ($1)', ['undone']);
+  await assert.rejects(pool.query('SELECT 1'), /not free within 0.2 seconds/);
+  const nextInLine = pool.query('SELECT text FROM notes');
+  await slowTransaction.query('SELECT 1'); // time in which the next in line could go too early
+  slowTransaction.release(true);
+  assert.deepEqual((await nextInLine).rows, [], 'it waited too, although the one before it gave up');
+});
+
+/** Runs shop-in-page.ts with stand-ins for what a browser has. Node has no indexedDB, so here a stored shop never opens. */
+async function openPage(t: TestContext, page: string, { otherTabHasLock }: { otherTabHasLock: boolean }) {
+  const notes: string[] = [];
+  const saved = new Map<string, string>();
+  type Keep = (lock: object | null) => unknown;
+  const locks = {
+    // The page asks for a lock that is free now, with options. Without options it waits for it.
+    request: async (_name: string, options: object | Keep, keep = options as Keep) =>
+      keep(otherTabHasLock && keep !== options ? null : {}),
+  };
+  const standIns = {
+    databaseName: 'stored-shop',
+    bytesToLoad: 16e6,
+    document: { querySelector: () => ({ set textContent(note: string) { notes.push(note); } }) },
+    localStorage: {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => saved.set(key, value),
+    },
+    navigator: { locks },
+    fetch: async (name: string) => new Response(await readFile(new URL(name, import.meta.resolve('@electric-sql/pglite')))),
+  };
+  for (const [name, value] of Object.entries(standIns)) {
+    const before = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value, configurable: true });
+    t.after(() => (before ? Object.defineProperty(globalThis, name, before) : Reflect.deleteProperty(globalThis, name)));
+  }
+  const { callTool } = await import(new URL(`./preview/shop-in-page.ts#${page}`, import.meta.url).href);
+  return { notes, saved, findProducts: () => callTool('shop', 'find_products') };
+}
+
+test('without storage the preview opens an empty shop, but never in place of a stored one', async (t) => {
+  const { notes, saved, findProducts } = await openPage(t, 'storage', { otherTabHasLock: false });
+  saved.set('stored-shop', 'stored');
+  await assert.rejects(findProducts(), { code: 'upstream_error' }); // no refusal, so the page keeps the purchase code
+  assert.equal(notes.at(-1), 'Preview');
+
+  saved.clear();
+  assert.ok((await findProducts()).payload.products.length > 0);
+  assert.equal(notes.at(-1), 'Preview: forgets all on reload');
+  assert.equal(saved.size, 0, 'this shop is not stored');
+  assert.ok(!notes.includes('Preview: waiting for another tab'));
+});
+
+test('the preview says that it waits for another tab only when it does', async (t) => {
+  const { notes, findProducts } = await openPage(t, 'tabs', { otherTabHasLock: true });
+  await findProducts();
+  assert.deepEqual(notes.slice(0, 2), ['Preview: waiting for another tab', 'Preview: loading 0 of 16 MB']);
+});
+
+test('the preview can be built from the page and the backend as they are now', async () => {
+  const files = await buildPreview();
+  assert.deepEqual(Object.keys(files), ['index.html', 'preview.js', 'pglite.wasm', 'initdb.wasm', 'pglite.data']);
+});

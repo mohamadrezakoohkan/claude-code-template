@@ -4,3 +4,4 @@ CLAUDE.local.md
 .env.*
 .DS_Store
 node_modules/
+tests/preview/built/

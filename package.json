@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "node database/start.ts && exec node backend/start.ts",
     "page": "node tests/interface-stand-in.ts",
+    "preview": "node tests/preview/build.ts",
     "test": "node database/start.ts && node --test 'tests/*.test.ts'",
     "typecheck": "tsc"
   },
@@ -20,9 +21,11 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.5.17",
     "@modelcontextprotocol/client": "2.6.0",
     "@types/node": "22.20.8",
     "@types/pg": "8.23.1",
+    "esbuild": "0.28.2",
     "typescript": "7.1.2"
   }
 }
