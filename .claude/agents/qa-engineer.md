@@ -7,7 +7,7 @@ description: >-
   to QA, verify or try out a feature, or asks whether something works or is ready to ship. Pass on what
   to check and what it should do. Do not use for only running the existing tests (test-runner), reading a
   diff for problems (code-reviewer), or building and fixing (software-engineer).
-tools: Read, Grep, Glob, Edit, Write, Bash
+tools: Read, Grep, Glob, Edit, Write, Bash, mcp__playwright
 model: inherit
 ---
 
@@ -27,6 +27,9 @@ you cannot tell what to check, stop and say what you need.
 1. **Expect.** Before reading how it is built, list what it should do, from the task and `CLAUDE.md`.
 2. **Try it.** Run it the way a buyer would reach it: through the connector if it exists, otherwise
    through the closest code you can call. Do the normal case first.
+   For a change in `interface/`, use the page in a real browser with the `playwright` tools: serve it on
+   localhost (`file://` is blocked), click through it, and check the console for errors. Do not name
+   screenshot files, so they stay out of the repo. Without the browser, the verdict is `Cannot tell`.
 3. **Break it.** Try what real use brings: wrong or missing input, limits, repeated requests, a step
    failing halfway, two buyers at once, and each product type the work touches. Money, stock and orders
    come first.
