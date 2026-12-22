@@ -2,16 +2,28 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import type { Pool } from 'pg';
+import { addSampleProducts } from '../database/sample-products.ts';
+import { openPage } from './page-without-browser.ts';
 import {
   type CartResult,
+  classId,
+  consultationId,
   ebookId,
-  lessonId,
+  mugId,
+  notebookId,
   openTestShop,
   type OrderResult,
   paymentFor,
   stockOf,
-  tinId,
+  type TimesResult,
 } from './test-shop.ts';
+
+// The sample products of the older versions. Databases of that time still hold them.
+const oldEbookId = 'the-mending-hour';
+const oldTinId = 'sewing-tin';
+const oldBowlId = 'repaired-stoneware-bowl';
+const oldLessonId = 'mending-lesson';
+const oldRepairId = 'repair-while-you-wait';
 
 /** Makes the tables of an older version of the shop, which had only these files. */
 async function runSqlFiles(db: Pool, fileNames: string[]): Promise<void> {
@@ -53,6 +65,50 @@ async function useThirdVersion(db: Pool): Promise<void> {
   await addParcels(db);
 }
 
+/** Leaves the database as the fourth version did, with all its sample products, a filled cart and a paid order. */
+async function useFourthVersion(db: Pool): Promise<void> {
+  await runSqlFiles(db, [
+    '001-first-purchase.sql',
+    '002-physical-products.sql',
+    '003-only-paid-parcels.sql',
+    '004-services.sql',
+  ]);
+  await addSampleProductsOfFourthVersion(db);
+  await db.query(`
+    INSERT INTO carts (code) VALUES ('filled'), ('paid');
+    INSERT INTO cart_items (cart_id, product_id, quantity) SELECT id, 'the-mending-hour', 1 FROM carts;
+    INSERT INTO cart_items (cart_id, product_id, quantity) SELECT id, 'sewing-tin', 2 FROM carts;
+    INSERT INTO cart_items (cart_id, product_id, quantity, service_start)
+      SELECT id, 'mending-lesson', 1, '2027-01-04T15:00:00+01:00' FROM carts WHERE code = 'filled';
+    INSERT INTO cart_items (cart_id, product_id, quantity, service_start)
+      SELECT id, 'mending-lesson', 1, '2027-01-04T10:00:00+01:00' FROM carts WHERE code = 'paid';
+
+    INSERT INTO orders (cart_id, cart_version, pickup_point_id) SELECT id, version, 'old-market' FROM carts WHERE code = 'paid';
+    INSERT INTO order_items (order_id, product_id, product_name, quantity, price_euro_cents, service_start)
+      SELECT orders.id, products.id, name, quantity, price_euro_cents, service_start
+      FROM orders JOIN cart_items USING (cart_id) JOIN products ON products.id = product_id;
+    INSERT INTO payments (order_id, amount_euro_cents, paid_at) SELECT id, 7690, '2026-12-01T12:00:00Z' FROM orders;
+    INSERT INTO booked_times SELECT product_id, service_start, order_id FROM order_items WHERE service_start IS NOT NULL;
+  `);
+}
+
+/** Does what the fourth version did each time it started. */
+async function addSampleProductsOfFourthVersion(db: Pool): Promise<void> {
+  await db.query(`
+    INSERT INTO products (id, name, description, type, price_euro_cents, stock) VALUES
+      ('the-mending-hour', 'The Mending Hour (e-book)', 'A short e-book.', 'digital', 490, NULL),
+      ('sewing-tin', 'Sewing Tin', 'A small tin.', 'physical', 1850, 20),
+      ('repaired-stoneware-bowl', 'Repaired Stoneware Bowl', 'A grey bowl.', 'physical', 6400, 1),
+      ('mending-lesson', 'Mending Lesson', 'One hour with a teacher.', 'service', 3500, NULL),
+      ('repair-while-you-wait', 'Repair While You Wait', 'One repair.', 'service', 2800, NULL)
+      ON CONFLICT DO NOTHING;
+    INSERT INTO digital_files
+      VALUES ('the-mending-hour', 'the-mending-hour.txt', 'text/plain; charset=utf-8', 'THE MENDING HOUR') ON CONFLICT DO NOTHING;
+    INSERT INTO services
+      VALUES ('mending-lesson', 'The Mending Room'), ('repair-while-you-wait', 'Repair Counter') ON CONFLICT DO NOTHING;
+  `);
+}
+
 async function addParcels(db: Pool): Promise<void> {
   await db.query(`
     INSERT INTO products (id, name, description, type, price_euro_cents, stock)
@@ -77,9 +133,9 @@ test('carts, orders and payments from before physical products still work, with 
   assert.equal(paidOrder.status, 'paid');
   assert.equal(paidOrder.total_euro_cents, 450);
   assert.partialDeepStrictEqual(paidOrder.items, [
-    { product_id: ebookId, type: 'digital', quantity: 1, price_euro_cents: 450, status: 'ready_to_download' },
+    { product_id: oldEbookId, type: 'digital', quantity: 1, price_euro_cents: 450, status: 'ready_to_download' },
   ]);
-  const oldLink = await fetch(new URL(`/downloads/order_paid/${ebookId}`, shop.mcpUrl));
+  const oldLink = await fetch(new URL(`/downloads/order_paid/${oldEbookId}`, shop.mcpUrl));
   assert.equal(await oldLink.text(), 'THE MENDING HOUR');
   assert.deepEqual(await shop.call('pay_order', paymentFor(paidOrder)), paidOrder);
   const payments = await shop.db.query('SELECT amount_euro_cents, paid_at FROM payments');
@@ -92,7 +148,7 @@ test('carts, orders and payments from before physical products still work, with 
 
   // A cart without an order keeps its cart code.
   const filledCart = await shop.call<CartResult>('get_cart', { purchase_code: 'cart_filled' });
-  assert.partialDeepStrictEqual(filledCart.items, [{ product_id: ebookId, quantity: 1 }]);
+  assert.partialDeepStrictEqual(filledCart.items, [{ product_id: oldEbookId, quantity: 1 }]);
   assert.equal((await shop.call<OrderResult>('checkout', { purchase_code: 'cart_filled' })).status, 'awaiting_payment');
   assert.deepEqual((await shop.call<CartResult>('get_cart', { purchase_code: 'cart_empty' })).items, []);
 
@@ -127,7 +183,7 @@ test('parcels from before the database refused unpaid ones are kept, and the oth
 
 test('a shop from before services keeps its data and also sells services, in old carts too', async (t) => {
   const shop = await openTestShop(t, { prepareDatabase: useThirdVersion });
-  assert.equal(await stockOf(shop, tinId), 20);
+  assert.equal(await stockOf(shop, oldTinId), 20);
 
   const statusOf = async (purchase_code: string) =>
     (await shop.call<OrderResult>('get_order', { purchase_code })).items.map((item) => [item.status, item.service_time]);
@@ -136,9 +192,114 @@ test('a shop from before services keeps its data and also sells services, in old
   assert.deepEqual(await statusOf('unpaid'), [['awaiting_payment', null]]);
 
   const purchase_code = 'unpaid';
-  await shop.call('set_time', { purchase_code, product_id: lessonId, start: '2027-01-04T15:00:00+01:00' });
+  await shop.call('set_time', { purchase_code, product_id: classId, start: '2027-01-04T15:00:00+01:00' });
   const order = await shop.call<OrderResult>('checkout', { purchase_code, pickup_point_id: 'old-market' });
   const paidOrder = await shop.call<OrderResult>('pay_order', paymentFor(order));
   assert.deepEqual(paidOrder.items.map((item) => item.status), ['booked', 'on_its_way']);
-  assert.equal(await stockOf(shop, tinId), 19);
+  assert.equal(await stockOf(shop, oldTinId), 19);
+});
+
+for (const { when, prepareDatabase } of [
+  { when: 'in a database of before', prepareDatabase: useFourthVersion },
+  { when: 'when a program of before that still runs adds them to a new database', prepareDatabase: undefined },
+]) {
+  test(`the sample products of before are not for sale ${when}, and the ones of today are`, async (t) => {
+    const shop = await openTestShop(t, { prepareDatabase });
+    // Either program can start again at any time.
+    await addSampleProductsOfFourthVersion(shop.db);
+    await addSampleProducts(shop.db);
+
+    const { products } = await shop.call<{ products: { product_id: string }[] }>('find_products');
+    assert.deepEqual(products.map((product) => product.product_id), [classId, consultationId, ebookId, mugId, notebookId]);
+
+    const { purchase_code } = await shop.call<CartResult>('create_cart');
+    const start = '2027-01-05T10:00:00+01:00';
+    for (const product_id of [oldEbookId, oldTinId, oldBowlId, oldLessonId, oldRepairId]) {
+      const refusal = await shop.callAndFail('set_quantity', { purchase_code, product_id, quantity: 1 });
+      assert.match(refusal, /is no longer for sale/, product_id);
+    }
+    for (const product_id of [oldLessonId, oldRepairId]) {
+      assert.match(await shop.callAndFail('set_time', { purchase_code, product_id, start }), /is no longer for sale/);
+    }
+    assert.deepEqual((await shop.call<CartResult>('get_cart', { purchase_code })).items, []);
+  });
+}
+
+test('any other product from before stays for sale', async (t) => {
+  const shop = await openTestShop(t, {
+    async prepareDatabase(db) {
+      await useFourthVersion(db);
+      await db.query(`INSERT INTO products (id, name, description, type, price_euro_cents) VALUES ('map', 'Map', '', 'digital', 100)`);
+    },
+  });
+  const { purchase_code } = await shop.call<CartResult>('create_cart');
+  await shop.call('set_quantity', { purchase_code, product_id: 'map', quantity: 1 });
+});
+
+test('a cart from before with products that are no longer for sale can be paid and received, with a new one added', async (t) => {
+  const shop = await openTestShop(t, { prepareDatabase: useFourthVersion, secondsUntilReady: 0 });
+  const purchase_code = 'filled';
+
+  const cart = await shop.call<CartResult>('set_quantity', { purchase_code, product_id: mugId, quantity: 1 });
+  assert.equal(cart.total_euro_cents, 490 + 2 * 1850 + 3500 + 1200);
+  const order = await shop.call<OrderResult>('checkout', { purchase_code, pickup_point_id: 'old-market' });
+  await shop.call('pay_order', paymentFor(order));
+  const received = await shop.call<OrderResult>('collect_parcel', { purchase_code });
+  assert.deepEqual(Object.fromEntries(received.items.map((item) => [item.product_id, item.status])), {
+    [oldEbookId]: 'ready_to_download',
+    [oldTinId]: 'collected',
+    [oldLessonId]: 'booked',
+    [mugId]: 'collected',
+  });
+  assert.equal(await stockOf(shop, oldTinId), 18);
+  const file = await shop.call<{ content: string }>('get_file', { purchase_code, product_id: oldEbookId });
+  assert.equal(file.content, 'THE MENDING HOUR');
+});
+
+test('a refused cart from before gets a next step that the shop then accepts', async (t) => {
+  const shop = await openTestShop(t, { prepareDatabase: useFourthVersion });
+  const purchase_code = 'filled'; // an e-book, 2 tins and a lesson
+  const checkout = { purchase_code, pickup_point_id: 'old-market' };
+
+  await shop.db.query('UPDATE products SET stock = 1 WHERE id = $1', [oldTinId]);
+  assert.match(await shop.callAndFail('checkout', checkout), /set_quantity to lower the quantity/);
+  await shop.call('set_quantity', { purchase_code, product_id: oldTinId, quantity: 1 });
+
+  // Now the lesson is at a time that somebody else has booked.
+  await shop.db.query('UPDATE cart_items SET service_start = $1 WHERE product_id = $2', ['2027-01-04T10:00:00+01:00', oldLessonId]);
+  assert.match(await shop.callAndFail('checkout', checkout), /find_times.*set_time to choose another one/);
+  const { times } = await shop.call<TimesResult>('find_times', { product_id: oldLessonId });
+  await shop.call('set_time', { purchase_code, product_id: oldLessonId, start: times[0]!.start });
+
+  const order = await shop.call<OrderResult>('checkout', checkout);
+  assert.equal((await shop.call<OrderResult>('pay_order', paymentFor(order))).status, 'paid');
+});
+
+test('a paid order from before keeps its names, prices and file, and the page shows a plain drawing of each type', async (t) => {
+  const shop = await openTestShop(t, { prepareDatabase: useFourthVersion });
+  const purchase_code = 'paid';
+
+  const order = await shop.call<OrderResult>('get_order', { purchase_code });
+  assert.equal(order.total_euro_cents, 7690);
+  assert.deepEqual(
+    order.items.map((item) => [item.product_name, item.quantity, item.price_euro_cents, item.status, item.service_place]),
+    [
+      ['Mending Lesson', 1, 3500, 'booked', 'The Mending Room'],
+      ['Sewing Tin', 2, 1850, 'ready_for_pickup', null],
+      ['The Mending Hour (e-book)', 1, 490, 'ready_to_download', null],
+    ],
+  );
+  const { downloads } = order;
+  assert.equal(downloads[0]!.file_name, 'the-mending-hour.txt');
+  assert.equal(await (await fetch(downloads[0]!.url)).text(), 'THE MENDING HOUR');
+
+  const page = await readFile(new URL('../interface/index.html', import.meta.url), 'utf8');
+  const callTool = async (_server: string, tool: string, input: unknown) => ({
+    payload: await shop.call(tool, input as Record<string, unknown>),
+  });
+  const screen = await openPage(page, callTool, { code: purchase_code, previousCode: null });
+  assert.match(screen.text(), /Sewing Tin/);
+  for (const type of ['digital', 'physical', 'service']) {
+    assert.ok(screen.document.body.find((part) => part.getAttribute('href') === `#drawing-of-${type}`), type);
+  }
 });

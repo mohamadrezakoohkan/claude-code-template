@@ -86,9 +86,19 @@ One family, the system sans-serif. Two weights: regular (400) and emphasized (60
 **Doors:** one outlined icon each, in indigo: a parcel, a file, a calendar and four squares. They stand for a type of
 product, never for one product.
 
-Each product has one flat drawing, in indigo, white and at most one other colour, on a soft surface. The stitch pattern
-belongs in these drawings only, never behind text or controls. A product without a drawing shows a plain one for its
-type. Icons are outlined, in one colour, and always next to words.
+**Products:** each has one flat drawing of the thing itself, in indigo, white and at most one other colour, on a soft
+surface. It is plain: solid shapes and lines, without a pattern, a brand or words. A product without a drawing shows a
+plain one for its type.
+
+| Product | Its drawing |
+| --- | --- |
+| E-book | A reading tablet with lines of text |
+| Notebook | A closed notebook with a band around it |
+| Mug | A mug with a handle |
+| Class | A board on a stand, with a few lines on it |
+| Consultation | Two speech bubbles |
+
+Icons are outlined, in one colour, and always next to words.
 
 | Name | Light | Dark |
 | --- | --- | --- |
@@ -136,7 +146,7 @@ States of all three: normal, focus, busy, unavailable. While busy, a button keep
   chooses a pickup point. Drawing the page again without a change does not count as one. An arrow key in an option list
   always counts. Holding Enter down is one press.
 - **The name of a button starts with its visible words.** When the page has more buttons with those words, a screen reader
-  also hears what it is about: "Add to cart: Sewing Tin".
+  also hears what it is about: "Add to cart: Notebook".
 - **The focus never gets lost.** When the pressed button disappears, the focus goes to what appeared instead.
 
 ### Choices and fields

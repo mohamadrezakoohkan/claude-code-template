@@ -3,9 +3,9 @@ import { request } from 'node:http';
 import { test } from 'node:test';
 import {
   type CartResult,
+  classId,
   ebookId,
   fillCart,
-  lessonId,
   openTestShop,
   type OrderResult,
   paymentFor,
@@ -34,13 +34,13 @@ test('nothing can be downloaded before payment', async (t) => {
   const link = new URL(`/downloads/${order.purchase_code}/${ebookId}`, shop.mcpUrl);
   const beforePayment = await fetch(link);
   assert.equal(beforePayment.status, 404);
-  assert.doesNotMatch(await beforePayment.text(), /MENDING/);
+  assert.doesNotMatch(await beforePayment.text(), /HOW THIS SHOP WORKS/);
 
   const paidOrder = await shop.call<OrderResult>('pay_order', paymentFor(order));
   assert.equal(paidOrder.downloads[0]?.url, link.href);
   const afterPayment = await fetch(link);
   assert.equal(afterPayment.status, 200);
-  assert.match(await afterPayment.text(), /MENDING/);
+  assert.match(await afterPayment.text(), /HOW THIS SHOP WORKS/);
 });
 
 test('every tool answers every wrong code with the same words', async (t) => {
@@ -49,7 +49,7 @@ test('every tool answers every wrong code with the same words', async (t) => {
   const log = t.mock.method(console, 'error', () => {});
   const otherInput = {
     set_quantity: { product_id: ebookId, quantity: 1 },
-    set_time: { product_id: lessonId, start: '2027-01-04T10:00:00+01:00' },
+    set_time: { product_id: classId, start: '2027-01-04T10:00:00+01:00' },
     get_cart: {},
     checkout: {},
     pay_order: { checkout_number: 1 },

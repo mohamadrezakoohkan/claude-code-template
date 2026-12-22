@@ -13,18 +13,18 @@ import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import type { Pool } from 'pg';
 import { connectToDatabase, localDatabase } from '../database/connection.ts';
 import {
-  bowlId,
+  classId,
   createEmptyDatabase,
   ebookId,
-  lessonId,
   letTimePass,
+  mugId,
+  notebookId,
   openTestShop,
   type OrderResult,
   paymentFor,
   placeOrder,
   stockOf,
   type TimesResult,
-  tinId,
   toolCallsOf,
   type UndoSteps,
   undoWhenTestEnds,
@@ -85,11 +85,11 @@ test('a buyer gets all three types of product from the shop that the Claude app 
 
   const { products } = await shop.call<{ products: { product_id: string }[] }>('find_products');
   assert.equal(products.length, 5);
-  const { times } = await shop.call<TimesResult>('find_times', { product_id: lessonId });
-  const lessonTime = times.at(-1)!;
-  const order = await placeOrder(shop, { [ebookId]: 1, [tinId]: 2, [lessonId]: lessonTime.start });
+  const { times } = await shop.call<TimesResult>('find_times', { product_id: classId });
+  const classTime = times.at(-1)!;
+  const order = await placeOrder(shop, { [ebookId]: 1, [notebookId]: 2, [classId]: classTime.start });
   const { purchase_code } = order;
-  assert.equal(order.total_euro_cents, 490 + 2 * 1850 + 3500);
+  assert.equal(order.total_euro_cents, 490 + 2 * 650 + 2800);
 
   const paidOrder = await shop.call<OrderResult>('pay_order', paymentFor(order));
   assert.equal(paidOrder.status, 'paid');
@@ -104,8 +104,8 @@ test('a buyer gets all three types of product from the shop that the Claude app 
 
   const received = await shop.call<OrderResult>('get_order', { purchase_code });
   const statuses = Object.fromEntries(received.items.map((item) => [item.product_id, item.status]));
-  assert.deepEqual(statuses, { [ebookId]: 'ready_to_download', [tinId]: 'collected', [lessonId]: 'booked' });
-  assert.deepEqual(received.items.find((item) => item.product_id === lessonId)?.service_time, lessonTime);
+  assert.deepEqual(statuses, { [ebookId]: 'ready_to_download', [notebookId]: 'collected', [classId]: 'booked' });
+  assert.deepEqual(received.items.find((item) => item.product_id === classId)?.service_time, classTime);
 
   // Over HTTP it is the same order, there with a link that works.
   const { downloads, ...sameOrder } = await httpShop.call<OrderResult>('get_order', { purchase_code });
@@ -119,14 +119,14 @@ test('two copies sell the last product only once, and one goes on when the other
   const httpShop = await openTestShop(t);
   const first = await openStdioShop(httpShop.undoSteps, httpShop.db);
   const second = await openStdioShop(httpShop.undoSteps, httpShop.db);
-  const [firstOrder, secondOrder] = await Promise.all([first, second].map((shop) => placeOrder(shop, { [bowlId]: 1 })));
+  const [firstOrder, secondOrder] = await Promise.all([first, second].map((shop) => placeOrder(shop, { [mugId]: 1 })));
 
   const payments = await Promise.all([
     first.attempt<OrderResult>('pay_order', paymentFor(firstOrder!)),
     second.attempt<OrderResult>('pay_order', paymentFor(secondOrder!)),
   ]);
   assert.equal(payments.filter(({ result }) => result?.status === 'paid').length, 1);
-  assert.equal(await stockOf(httpShop, bowlId), 0);
+  assert.equal(await stockOf(httpShop, mugId), 0);
 
   await first.closeAndCheck();
   await second.call('find_products');

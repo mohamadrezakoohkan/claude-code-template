@@ -245,12 +245,12 @@
   .indigo { fill: var(--drawing-indigo); }
   .white { fill: var(--drawing-white); }
   .gold { fill: var(--drawing-gold); }
-  .stitched { fill: url(#stitches); }
   .indigo-line, .white-line, .gold-line { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
   .indigo-line { stroke: var(--drawing-indigo); }
   .white-line { stroke: var(--drawing-white); }
   .gold-line { stroke: var(--drawing-gold); }
   .white.edged { stroke: var(--drawing-indigo); stroke-width: 3; stroke-linejoin: round; }
+  .thick { stroke-width: 8; }
 </style>
 </head>
 <body>
@@ -258,80 +258,48 @@
 <!-- The drawings. A product shows the one named drawing-(its product_id), or else the plain one of its type. -->
 <svg class="for-screen-readers" aria-hidden="true">
   <defs>
-    <!-- Seven treasures, a sashiko pattern: circles that overlap by a quarter. -->
-    <pattern id="stitches" width="24" height="24" patternUnits="userSpaceOnUse">
-      <g fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="3.4 2.88">
-        <circle cx="12" cy="12" r="12"/><circle r="12"/><circle cx="24" r="12"/><circle cy="24" r="12"/><circle cx="24" cy="24" r="12"/>
-      </g>
-    </pattern>
-
-    <symbol id="drawing-the-mending-hour" viewBox="0 0 240 200">
-      <g transform="rotate(-6 120 100)">
-        <path class="white edged" d="M76 28h100v152H76z"/>
-        <path class="indigo" d="M66 20h100v152H66z"/>
-        <path class="stitched" d="M82 20h84v152H82z"/>
-        <path class="white-line" d="M82 21v150" stroke-dasharray="7 7"/>
-        <path class="white" d="M98 46h52v60H98z"/>
-        <path class="gold-line" d="M108 62h32 M108 76h32 M108 90h18" stroke-dasharray="7 7"/>
-      </g>
+    <symbol id="drawing-e-book" viewBox="0 0 240 200">
+      <rect class="indigo" x="58" y="10" width="124" height="180" rx="14"/>
+      <rect class="white" x="70" y="24" width="100" height="136" rx="4"/>
+      <circle class="white" cx="120" cy="175" r="6"/>
+      <path class="gold-line thick" d="M84 46h44"/>
+      <path class="indigo-line thick" d="M84 70h72 M84 92h72 M84 114h72 M84 136h40"/>
     </symbol>
 
-    <symbol id="drawing-sewing-tin" viewBox="0 0 240 200">
-      <rect class="indigo" x="44" y="18" width="136" height="80" rx="8"/>
-      <rect class="white" x="54" y="28" width="116" height="66" rx="4"/>
-      <path class="indigo-line" d="M68 38v22 M82 38v22 M96 38v22 M110 38v22 M124 38v22 M138 38v22 M152 38v22"/>
-      <path class="gold" d="M58 74h20v34H58z M106 74h20v34h-20z M150 74h20v34h-20z"/>
-      <path class="indigo" d="M82 74h20v34H82z M130 74h16v34h-16z"/>
-      <rect class="indigo" x="44" y="104" width="136" height="76" rx="8"/>
-      <rect class="stitched" x="44" y="116" width="136" height="60"/>
-      <path class="white-line" d="M46 107h132"/>
-      <circle class="white edged" cx="204" cy="164" r="17"/>
-      <g class="indigo"><circle cx="199" cy="159" r="2.500"/><circle cx="209" cy="159" r="2.500"/><circle cx="199" cy="169" r="2.500"/><circle cx="209" cy="169" r="2.500"/></g>
-      <circle class="gold" cx="207" cy="129" r="11"/>
-      <g class="white"><circle cx="203.500" cy="129" r="2"/><circle cx="210.500" cy="129" r="2"/></g>
+    <symbol id="drawing-notebook" viewBox="0 0 240 200">
+      <rect class="white edged" x="60" y="20" width="126" height="168" rx="8"/>
+      <rect class="indigo" x="50" y="12" width="126" height="168" rx="8"/>
+      <path class="white-line thick" d="M72 16v160"/>
+      <path class="gold" d="M146 12h14v168h-14z"/>
     </symbol>
 
-    <symbol id="drawing-repaired-stoneware-bowl" viewBox="0 0 240 200">
-      <path class="indigo" d="M92 160h56l5 18H87z"/>
-      <path class="white edged" d="M24 62c2 62 42 102 78 104h36c36-2 76-42 78-104z"/>
-      <path class="indigo" d="M31 104c15 38 43 60 71 62h36c28-2 56-24 71-62z"/>
-      <path class="stitched" d="M31 104c15 38 43 60 71 62h36c28-2 56-24 71-62z"/>
-      <ellipse class="white edged" cx="120" cy="62" rx="96" ry="22"/>
-      <ellipse class="indigo" cx="120" cy="64" rx="84" ry="15"/>
-      <path class="gold-line" style="stroke-width: 6" d="M146 83l-14 22 13 18-23 20 6 23 M132 105l-28-10 M145 123l28 8"/>
+    <symbol id="drawing-mug" viewBox="0 0 240 200">
+      <path class="indigo-line" style="stroke-width: 26" d="M160 72h12a28 28 0 0 1 0 60h-12"/>
+      <path class="white-line" style="stroke-width: 14" d="M160 72h12a28 28 0 0 1 0 60h-12"/>
+      <path class="white edged" style="stroke-width: 6" d="M50 40h116v116a26 26 0 0 1-26 26H76a26 26 0 0 1-26-26z"/>
+      <ellipse class="indigo" cx="108" cy="40" rx="61" ry="15"/>
     </symbol>
 
-    <symbol id="drawing-mending-lesson" viewBox="0 0 240 200">
-      <path class="white edged" d="M88 14h58v84c0 12 8 18 20 23l34 15c30 13 26 48-6 48h-58c-30 0-48-18-48-48z"/>
-      <path class="indigo" d="M88 14h58v26H88z"/>
-      <path class="stitched" d="M88 14h58v26H88z"/>
-      <path class="indigo" d="M182 128l18 8c30 13 26 48-6 48h-10c12-16 12-36-2-56z"/>
-      <path class="indigo-line" d="M100 106v52 M110 106v52 M120 106v52 M130 106v52 M140 106v52"/>
-      <path class="gold-line" d="M95 112h50 M95 132h50 M95 152h50" stroke-dasharray="7 13"/>
-      <path class="gold-line" d="M105 122h40 M105 142h40" stroke-dasharray="7 13"/>
-      <path class="gold-line" d="M95 152c-24 8-46-4-40-26s-10-28-14-40"/>
-      <path class="indigo-line" style="stroke-width: 5" d="M41 86L28 44"/>
+    <symbol id="drawing-class" viewBox="0 0 240 200">
+      <path class="gold-line" style="stroke-width: 10" d="M120 10v20 M84 140L62 190 M156 140l22 50"/>
+      <rect class="indigo" x="24" y="24" width="192" height="122" rx="8"/>
+      <path class="white-line thick" d="M46 54h70 M46 84h148 M46 114h112"/>
     </symbol>
 
-    <symbol id="drawing-repair-while-you-wait" viewBox="0 0 240 200">
-      <path class="indigo" d="M76 18L16 36v58h36v88h104V94h36V36l-60-18z"/>
-      <path class="white" d="M76 18l28 54 28-54h-14l-14 28-14-28z"/>
-      <path class="white-line" d="M104 72v110"/>
-      <path class="white-line" d="M18 84h32 M158 84h32 M54 172h48 M106 172h48" stroke-dasharray="7 7"/>
-      <path class="white" d="M112 100h36v38h-36z"/>
-      <path class="gold-line" d="M108 108h44 M108 119h44 M108 130h44" stroke-dasharray="7 7"/>
-      <path class="white edged" d="M184 146h42l-5 32c-1 4-3 5-7 5h-18c-4 0-6-1-7-5z"/>
-      <path class="gold-line" d="M190 151h30"/>
-      <path class="indigo-line" d="M198 134c-5-6 5-10 0-17 M212 134c-5-6 5-10 0-17"/>
+    <symbol id="drawing-consultation" viewBox="0 0 240 200">
+      <path class="indigo" d="M36 14h124a16 16 0 0 1 16 16v64a16 16 0 0 1-16 16H72l-28 26v-26h-8a16 16 0 0 1-16-16V30a16 16 0 0 1 16-16z"/>
+      <path class="white-line thick" d="M44 44h84 M44 70h56"/>
+      <path class="white edged" style="stroke-width: 6" d="M108 82h96a16 16 0 0 1 16 16v52a16 16 0 0 1-16 16h-8v24l-26-24h-62a16 16 0 0 1-16-16V98a16 16 0 0 1 16-16z"/>
+      <g class="gold"><circle cx="128" cy="124" r="8"/><circle cx="156" cy="124" r="8"/><circle cx="184" cy="124" r="8"/></g>
     </symbol>
 
     <!-- For products that have no drawing of their own. -->
     <symbol id="drawing-of-digital" viewBox="0 0 240 200">
       <path class="white edged" d="M70 18h70l32 32v132H70z"/><path class="indigo" d="M140 18v32h32z"/>
-      <path class="indigo-line" d="M88 80h66 M88 102h66 M88 124h66 M88 146h38" stroke-dasharray="7 7"/>
+      <path class="indigo-line" d="M88 80h66 M88 102h66 M88 124h66 M88 146h38"/>
     </symbol>
     <symbol id="drawing-of-physical" viewBox="0 0 240 200">
-      <path class="indigo" d="M48 66h144v116H48z"/><path class="stitched" d="M48 90h144v92H48z"/>
+      <path class="indigo" d="M48 66h144v116H48z"/>
       <path class="white edged" d="M40 58h160v28H40z"/>
       <path class="white" d="M110 86h20v96h-20z"/>
       <path class="indigo-line" d="M120 58c-8-30-46-30-40-12 3 10 26 12 40 12s37-2 40-12c6-18-32-18-40 12z"/>
@@ -342,8 +310,8 @@
       <path class="indigo-line" style="stroke-width: 6" d="M120 100V58 M120 100l28 18"/>
     </symbol>
     <symbol id="drawing-of-anything" viewBox="0 0 240 200">
-      <path class="indigo" d="M74 18h92v22H74z M74 160h92v22H74z"/><path class="white edged" d="M86 40h68v120H86z"/>
-      <path class="indigo-line" d="M88 60h64 M88 80h64 M88 100h64 M88 120h64 M88 140h64"/>
+      <path class="indigo-line thick" d="M88 70V52a32 32 0 0 1 64 0v18"/>
+      <path class="white edged" d="M54 66h132l10 116H44z"/>
     </symbol>
 
     <!-- The icons of the doors on the landing page. -->

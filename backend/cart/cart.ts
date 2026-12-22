@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { inTransaction } from '../../database/connection.ts';
 import { BuyerError } from '../buyer-error.ts';
-import { findProduct, type ProductType } from '../catalog/products.ts';
+import { findProduct, type Product, type ProductType } from '../catalog/products.ts';
 import { refuseWrongTime } from '../delivery/service-times.ts';
 import type { Clock } from '../delivery/shop-time.ts';
 
@@ -47,6 +47,7 @@ export async function setQuantity(db: Pool, purchaseCode: string, productId: str
     const cart = await lockUnpaidCart(transaction, purchaseCode);
 
     const product = await findProduct(transaction, productId);
+    if (quantity > 0) await refuseNoLongerForSale(transaction, cart, product);
     if (product.type === 'service' && quantity > 0) {
       throw new BuyerError(
         `"${product.name}" is a service, so it needs a time instead of a quantity. The cart was not changed.`,
@@ -81,9 +82,25 @@ export async function setTime(db: Pool, purchaseCode: string, productId: string,
   await inTransaction(db, async (transaction) => {
     const cart = await lockUnpaidCart(transaction, purchaseCode);
     const product = await findProduct(transaction, productId);
+    await refuseNoLongerForSale(transaction, cart, product);
     await refuseWrongTime(transaction, product, start, now);
     await saveItem(transaction, cart, productId, 1, start);
   });
+}
+
+/** Refuses to put a product in a cart when it is no longer for sale. A cart that already holds it can still change it. */
+async function refuseNoLongerForSale(transaction: PoolClient, cart: CartState, product: Product): Promise<void> {
+  const allowed = await transaction.query(
+    `SELECT 1 FROM products
+     WHERE id = $2 AND (is_for_sale OR EXISTS (SELECT 1 FROM cart_items WHERE cart_id = $1 AND product_id = $2))`,
+    [cart.id, product.product_id],
+  );
+  if (allowed.rows.length === 0) {
+    throw new BuyerError(
+      `"${product.name}" is no longer for sale. The cart was not changed.`,
+      'Call find_products to see what is for sale.',
+    );
+  }
 }
 
 async function saveItem(

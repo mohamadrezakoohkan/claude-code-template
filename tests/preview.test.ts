@@ -7,9 +7,9 @@ import { PGlite } from '@electric-sql/pglite';
 import { buildPreview } from './preview/build.ts';
 import { Pool } from './preview/pg-stand-in.ts';
 import { openShopOnPglite } from './preview/shop-on-pglite.ts';
-import { ebookId, lessonId, type OrderResult, paymentFor, placeOrder, testNow, tinId, toolCallsOf } from './test-shop.ts';
+import { classId, ebookId, notebookId, type OrderResult, paymentFor, placeOrder, testNow, toolCallsOf } from './test-shop.ts';
 
-const lessonStart = '2027-01-05T10:00:00+01:00';
+const classStart = '2027-01-05T10:00:00+01:00';
 
 async function openDatabase(t: TestContext): Promise<PGlite> {
   const database = await PGlite.create();
@@ -21,29 +21,29 @@ test('the shop works on the database of the preview: a mixed purchase, refusals 
   const { db, client } = await openShopOnPglite(await openDatabase(t), 0, () => testNow);
   const shop = toolCallsOf(client);
   const readStockAndPayments = async () =>
-    (await db.query('SELECT stock, (SELECT count(*) FROM payments) AS payments FROM products WHERE id = $1', [tinId])).rows[0];
+    (await db.query('SELECT stock, (SELECT count(*) FROM payments) AS payments FROM products WHERE id = $1', [notebookId])).rows[0];
 
-  const everyType = { [ebookId]: 1, [tinId]: 2, [lessonId]: lessonStart };
+  const everyType = { [ebookId]: 1, [notebookId]: 2, [classId]: classStart };
   const order = await placeOrder(shop, everyType);
   const tooLate = await placeOrder(shop, everyType);
   const { purchase_code } = order;
   assert.match(
-    await shop.callAndFail('set_quantity', { purchase_code, product_id: tinId, quantity: 26 }),
+    await shop.callAndFail('set_quantity', { purchase_code, product_id: notebookId, quantity: 26 }),
     /has only 25 left/,
   );
   assert.match(await shop.callAndFail('pay_order', { ...paymentFor(order), simulate_decline: true }), /declined/);
   assert.deepEqual(await readStockAndPayments(), { stock: 25, payments: '0' });
 
   const paid = await shop.call<OrderResult>('pay_order', paymentFor(order));
-  assert.equal(paid.total_euro_cents, 490 + 2 * 1850 + 3500);
+  assert.equal(paid.total_euro_cents, 490 + 2 * 650 + 2800);
   assert.deepEqual(await readStockAndPayments(), { stock: 23, payments: '1' });
   const file = await shop.call<{ content: string }>('get_file', { purchase_code, product_id: ebookId });
   assert.equal(file.content, await readFile(new URL('../database/sample-ebook.txt', import.meta.url), 'utf8'));
   const received = await shop.call<OrderResult>('collect_parcel', { purchase_code });
   assert.ok(received.parcel?.collected_at);
-  assert.equal(received.items.find((item) => item.product_id === lessonId)?.status, 'booked');
+  assert.equal(received.items.find((item) => item.product_id === classId)?.status, 'booked');
 
-  // This payment takes the tins and is recorded, and only then finds that the time of the lesson is taken.
+  // This payment takes the notebooks and is recorded, and only then finds that the time of the class is taken.
   assert.match(await shop.callAndFail('pay_order', paymentFor(tooLate)), /taken by another buyer/);
   assert.deepEqual(await readStockAndPayments(), { stock: 23, payments: '1' });
 });

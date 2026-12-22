@@ -4,20 +4,20 @@ import { labelOfMoment, labelOfPeriod, toShopTime } from '../backend/delivery/sh
 import {
   callAtOnce,
   type CartResult,
+  classId,
+  consultationId,
   countRows,
   ebookId,
   fillCart,
-  lessonId,
+  notebookId,
   openTestShop,
   type OrderResult,
   paymentFor,
   placeOrder,
   placePaidOrder,
-  repairId,
   stockOf,
   type TestShop,
   type TimesResult,
-  tinId,
   waitForBlockedRequests,
   whileLocked,
 } from './test-shop.ts';
@@ -33,7 +33,7 @@ function clockAt(time: string) {
   return { now: () => now, moveTo: (time: string) => void (now = new Date(time)) };
 }
 
-async function freeTimes(shop: TestShop, product_id = lessonId) {
+async function freeTimes(shop: TestShop, product_id = classId) {
   return (await shop.call<TimesResult>('find_times', { product_id })).times;
 }
 
@@ -83,7 +83,7 @@ test('a buyer reads which day is the last one shown, so later days do not look f
     ['2027-03-20T23:30:00+01:00', 'Friday 2 April 2027'],
   ] as const) {
     clock.moveTo(now);
-    const { last_day_shown } = await shop.call<TimesResult>('find_times', { product_id: lessonId });
+    const { last_day_shown } = await shop.call<TimesResult>('find_times', { product_id: classId });
     assert.equal(last_day_shown, lastDay, `at ${now}`);
   }
 });
@@ -108,7 +108,7 @@ test('the hours and labels stay right when the clocks change', async (t) => {
     const times = await freeTimes(shop);
     assert.equal(times.length, 60);
     assert.deepEqual(times.slice(5, 7).map(({ start, label }) => [start, label]), [before, after]);
-    await placePaidOrder(shop, { [lessonId]: after[0]! });
+    await placePaidOrder(shop, { [classId]: after[0]! });
   }
 });
 
@@ -131,9 +131,9 @@ test('moments are written on the clock of the shop, in winter, in summer and at 
 
 test('only a time that is offered can be put in the cart', async (t) => {
   const shop = await openTestShop(t);
-  const cart = await fillCart(shop, { [lessonId]: monday15 });
+  const cart = await fillCart(shop, { [classId]: monday15 });
   const { purchase_code } = cart;
-  const refusal = (start: unknown, product_id = lessonId) =>
+  const refusal = (start: unknown, product_id = classId) =>
     shop.callAndFail('set_time', { purchase_code, product_id, start });
 
   for (const wrong of [
@@ -156,7 +156,7 @@ test('only a time that is offered can be put in the cart', async (t) => {
   for (const notATime of ['', 'Monday at three', '2027-01-04T15:00:00', '2027-02-30T15:00:00+01:00', 15, null]) {
     assert.match(await refusal(notATime), /start: [^:]*: The start of a free time from find_times/);
   }
-  assert.match(await refusal(monday15, tinId), /"Sewing Tin" is not a service.*set_quantity/);
+  assert.match(await refusal(monday15, notebookId), /"Notebook" is not a service.*set_quantity/);
   assert.match(await refusal(monday15, 'no-such-product'), /find_products/);
   assert.deepEqual(await shop.call('get_cart', { purchase_code }), cart);
 
@@ -166,9 +166,9 @@ test('only a time that is offered can be put in the cart', async (t) => {
 
 test('set_quantity removes a service, and otherwise leads to its times', async (t) => {
   const shop = await openTestShop(t);
-  const cart = await fillCart(shop, { [lessonId]: monday15, [ebookId]: 1 });
+  const cart = await fillCart(shop, { [classId]: monday15, [ebookId]: 1 });
   const { purchase_code } = cart;
-  const set = { purchase_code, product_id: lessonId };
+  const set = { purchase_code, product_id: classId };
 
   for (const quantity of [1, 2]) {
     const message = await shop.callAndFail('set_quantity', { ...set, quantity });
@@ -182,10 +182,10 @@ test('set_quantity removes a service, and otherwise leads to its times', async (
 
 test('another time replaces the first one and needs a new checkout, but repeating a call does not', async (t) => {
   const shop = await openTestShop(t);
-  const order = await placeOrder(shop, { [lessonId]: monday10 });
+  const order = await placeOrder(shop, { [classId]: monday10 });
   const { purchase_code } = order;
   const setTime = (start: string) =>
-    shop.call<CartResult>('set_time', { purchase_code, product_id: lessonId, start });
+    shop.call<CartResult>('set_time', { purchase_code, product_id: classId, start });
 
   await setTime(monday10);
   await setTime('2027-01-04T09:00:00Z'); // the same moment, written differently
@@ -200,7 +200,7 @@ test('another time replaces the first one and needs a new checkout, but repeatin
   const newOrder = await shop.call<OrderResult>('checkout', { purchase_code });
   const paidOrder = await shop.call<OrderResult>('pay_order', paymentFor(newOrder));
   assert.equal(paidOrder.items[0]!.service_time?.start, monday15);
-  assert.match(await shop.callAndFail('set_time', { purchase_code, product_id: lessonId, start: monday10 }), /already paid/);
+  assert.match(await shop.callAndFail('set_time', { purchase_code, product_id: classId, start: monday10 }), /already paid/);
 
   // Only the time that was paid for is taken.
   const starts = (await freeTimes(shop)).map((time) => time.start);
@@ -209,23 +209,23 @@ test('another time replaces the first one and needs a new checkout, but repeatin
 
 test('two payments at once for the same time: one succeeds, the other is not charged', async (t) => {
   const shop = await openTestShop(t);
-  const contents = { [lessonId]: monday15, [tinId]: 2 };
+  const contents = { [classId]: monday15, [notebookId]: 2 };
   const orders = [await placeOrder(shop, contents), await placeOrder(shop, contents)];
 
   const payments = await callAtOnce<OrderResult>(
     shop,
-    { table: 'products', id: lessonId },
+    { table: 'products', id: classId },
     orders.map((order) => ({ tool: 'pay_order', args: paymentFor(order) })),
   );
 
   assert.equal(payments.filter((payment) => payment.result?.status === 'paid').length, 1);
   const refused = payments.findIndex((payment) => payment.refusal);
   const message = payments[refused]!.refusal!;
-  assert.ok(message.includes(`"Mending Lesson" on ${monday15Label} is taken by another buyer. Nothing was charged`), message);
+  assert.ok(message.includes(`"Class, 1 hour" on ${monday15Label} is taken by another buyer. Nothing was charged`), message);
   assert.match(message, /find_times.*set_time.*checkout and pay_order/);
   assert.equal(await countRows(shop, 'payments'), 1);
   assert.equal(await countRows(shop, 'booked_times'), 1);
-  assert.equal(await stockOf(shop, tinId), 23, 'the refused payment took no tins');
+  assert.equal(await stockOf(shop, notebookId), 23, 'the refused payment took no notebooks');
   const { purchase_code } = orders[refused]!;
   assert.deepEqual(await shop.call('get_order', { purchase_code }), orders[refused]);
 });
@@ -234,7 +234,7 @@ test('many payments at once never sell a time twice', async (t) => {
   const shop = await openTestShop(t);
   const orders = await Promise.all(
     Array.from({ length: 30 }, (_, buyer) =>
-      placeOrder(shop, { [lessonId]: buyer % 2 ? monday10 : monday15, [repairId]: buyer % 3 ? monday10 : monday15 }),
+      placeOrder(shop, { [classId]: buyer % 2 ? monday10 : monday15, [consultationId]: buyer % 3 ? monday10 : monday15 }),
     ),
   );
 
@@ -249,16 +249,16 @@ test('many payments at once never sell a time twice', async (t) => {
 
 test('two orders with the same services in opposite order can be paid at once', async (t) => {
   const shop = await openTestShop(t);
-  const firstOrder = await placeOrder(shop, { [lessonId]: monday10, [repairId]: monday10 });
+  const firstOrder = await placeOrder(shop, { [classId]: monday10, [consultationId]: monday10 });
   // An order lists its products by the name they had at checkout, so a new name turns the order around.
-  await shop.db.query(`UPDATE products SET name = 'A repair' WHERE id = $1`, [repairId]);
-  const secondOrder = await placeOrder(shop, { [lessonId]: monday15, [repairId]: monday15 });
+  await shop.db.query(`UPDATE products SET name = 'A consultation' WHERE id = $1`, [consultationId]);
+  const secondOrder = await placeOrder(shop, { [classId]: monday15, [consultationId]: monday15 });
   const productsOf = (order: OrderResult) => order.items.map((item) => item.product_id);
   assert.deepEqual(productsOf(firstOrder), productsOf(secondOrder).toReversed());
 
   // As for stock: if the payments started with different services, each would wait for the other.
-  const payments = await whileLocked(shop.db, { table: 'products', id: lessonId }, () =>
-    whileLocked(shop.db, { table: 'products', id: repairId }, async () => {
+  const payments = await whileLocked(shop.db, { table: 'products', id: classId }, () =>
+    whileLocked(shop.db, { table: 'products', id: consultationId }, async () => {
       const bothPayments = [firstOrder, secondOrder].map((order) =>
         shop.attempt<OrderResult>('pay_order', paymentFor(order)),
       );
@@ -271,16 +271,16 @@ test('two orders with the same services in opposite order can be paid at once', 
 
 test('two mixed carts with the same products in opposite order can be paid at once', async (t) => {
   const shop = await openTestShop(t);
-  const firstOrder = await placeOrder(shop, { [lessonId]: monday10, [tinId]: 1 });
+  const firstOrder = await placeOrder(shop, { [classId]: monday10, [notebookId]: 1 });
   // A new name turns the order around, as in the test above.
-  await shop.db.query(`UPDATE products SET name = 'A tin' WHERE id = $1`, [tinId]);
-  const secondOrder = await placeOrder(shop, { [lessonId]: monday15, [tinId]: 1 });
+  await shop.db.query(`UPDATE products SET name = 'A notebook' WHERE id = $1`, [notebookId]);
+  const secondOrder = await placeOrder(shop, { [classId]: monday15, [notebookId]: 1 });
   const productsOf = (order: OrderResult) => order.items.map((item) => item.product_id);
   assert.deepEqual(productsOf(firstOrder), productsOf(secondOrder).toReversed());
 
-  // If one payment started with the tin and the other with the lesson, each would wait for the other.
-  const payments = await whileLocked(shop.db, { table: 'products', id: lessonId }, () =>
-    whileLocked(shop.db, { table: 'products', id: tinId }, async () => {
+  // If one payment started with the notebook and the other with the class, each would wait for the other.
+  const payments = await whileLocked(shop.db, { table: 'products', id: classId }, () =>
+    whileLocked(shop.db, { table: 'products', id: notebookId }, async () => {
       const bothPayments = [firstOrder, secondOrder].map((order) =>
         shop.attempt<OrderResult>('pay_order', paymentFor(order)),
       );
@@ -289,49 +289,71 @@ test('two mixed carts with the same products in opposite order can be paid at on
     }),
   );
   for (const payment of await Promise.all(payments)) assert.equal(payment.result?.status, 'paid');
-  assert.deepEqual([await stockOf(shop, tinId), await countRows(shop, 'booked_times')], [23, 2]);
+  assert.deepEqual([await stockOf(shop, notebookId), await countRows(shop, 'booked_times')], [23, 2]);
 });
 
 test('a missing product leaves the time free, and a payment that fails halfway does too', async (t) => {
   const shop = await openTestShop(t);
-  const order = await placeOrder(shop, { [lessonId]: monday15, [tinId]: 2 });
-  await shop.db.query('UPDATE products SET stock = 1 WHERE id = $1', [tinId]);
-  assert.match(await shop.callAndFail('pay_order', paymentFor(order)), /"Sewing Tin" has 1 left/);
+  const order = await placeOrder(shop, { [classId]: monday15, [notebookId]: 2 });
+  await shop.db.query('UPDATE products SET stock = 1 WHERE id = $1', [notebookId]);
+  assert.match(await shop.callAndFail('pay_order', paymentFor(order)), /"Notebook" has 1 left/);
   assert.equal(await countRows(shop, 'booked_times'), 0);
 
-  await shop.db.query('UPDATE products SET stock = 2 WHERE id = $1', [tinId]);
+  await shop.db.query('UPDATE products SET stock = 2 WHERE id = $1', [notebookId]);
   t.mock.method(console, 'error', () => {}); // the failure below is meant to be logged
   await shop.db.query('ALTER TABLE booked_times ADD CONSTRAINT always_fails CHECK (false)');
   assert.match(await shop.callAndFail('pay_order', paymentFor(order)), /safe to try the same call again/);
-  assert.deepEqual([await countRows(shop, 'payments'), await stockOf(shop, tinId)], [0, 2]);
+  assert.deepEqual([await countRows(shop, 'payments'), await stockOf(shop, notebookId)], [0, 2]);
 
   await shop.db.query('ALTER TABLE booked_times DROP CONSTRAINT always_fails');
   assert.equal((await shop.call<OrderResult>('pay_order', paymentFor(order))).status, 'paid');
-  assert.deepEqual([await countRows(shop, 'booked_times'), await stockOf(shop, tinId)], [1, 0]);
+  assert.deepEqual([await countRows(shop, 'booked_times'), await stockOf(shop, notebookId)], [1, 0]);
 });
 
 test('checkout refuses times that are taken or have started, and names each of them', async (t) => {
   const clock = clockAt('2027-01-04T09:00:00+01:00');
   const shop = await openTestShop(t, { now: clock.now });
-  const { purchase_code } = await fillCart(shop, { [lessonId]: monday15, [repairId]: monday10 });
-  await placePaidOrder(shop, { [lessonId]: monday15 });
+  const { purchase_code } = await fillCart(shop, { [classId]: monday15, [consultationId]: monday10 });
+  await placePaidOrder(shop, { [classId]: monday15 });
   clock.moveTo(monday10);
 
   const message = await shop.callAndFail('checkout', { purchase_code });
 
-  assert.ok(message.includes(`"Mending Lesson" on ${monday15Label} is taken by another buyer`), message);
-  assert.match(message, /"Repair While You Wait" on Monday 4 January 2027, 10:00-11:00, .* has already started/);
+  assert.ok(message.includes(`"Class, 1 hour" on ${monday15Label} is taken by another buyer`), message);
+  assert.match(message, /"Consultation, 1 hour" on Monday 4 January 2027, 10:00-11:00, .* has already started/);
   assert.equal(await countRows(shop, 'orders'), 1);
-  const taken = await shop.callAndFail('set_time', { purchase_code, product_id: lessonId, start: monday15 });
+  const taken = await shop.callAndFail('set_time', { purchase_code, product_id: classId, start: monday15 });
   assert.match(taken, /is taken by another buyer. The cart was not changed/);
+});
+
+test('a service that is no longer for sale moves to another time when its own has started or is taken, and is paid', async (t) => {
+  const clock = clockAt('2027-01-04T09:00:00+01:00');
+  const shop = await openTestShop(t, { now: clock.now });
+  const carts = [await fillCart(shop, { [classId]: monday10 }), await fillCart(shop, { [classId]: monday15 })];
+  await placePaidOrder(shop, { [classId]: monday15 });
+  await shop.db.query('UPDATE products SET is_for_sale = false');
+  clock.moveTo(monday10);
+
+  for (const { purchase_code } of carts) {
+    const refusal = await shop.callAndFail('checkout', { purchase_code });
+    assert.match(refusal, /(has already started|is taken by another buyer)\. .*find_times.*set_time/);
+    const again = await shop.callAndFail('set_time', { purchase_code, product_id: classId, start: monday15 });
+    assert.match(again, /is taken by another buyer/);
+
+    const { start } = (await freeTimes(shop))[0]!;
+    await shop.call('set_time', { purchase_code, product_id: classId, start });
+    const order = await shop.call<OrderResult>('checkout', { purchase_code });
+    const { items } = await shop.call<OrderResult>('pay_order', paymentFor(order));
+    assert.deepEqual([items[0]!.status, items[0]!.service_time?.start], ['booked', start]);
+  }
 });
 
 test('a time that starts between checkout and payment is refused, even while the payment is busy', async (t) => {
   const clock = clockAt('2027-01-04T14:59:59+01:00');
   const shop = await openTestShop(t, { now: clock.now });
-  const order = await placeOrder(shop, { [lessonId]: monday15, [tinId]: 1 });
+  const order = await placeOrder(shop, { [classId]: monday15, [notebookId]: 1 });
 
-  const [payment] = await whileLocked(shop.db, { table: 'products', id: lessonId }, async () => {
+  const [payment] = await whileLocked(shop.db, { table: 'products', id: classId }, async () => {
     const busyPayment = shop.attempt<OrderResult>('pay_order', paymentFor(order));
     await waitForBlockedRequests(shop.db, 1);
     clock.moveTo(monday15);
@@ -339,15 +361,15 @@ test('a time that starts between checkout and payment is refused, even while the
   });
 
   for (const message of [(await payment)?.refusal ?? '', await shop.callAndFail('pay_order', paymentFor(order))]) {
-    assert.ok(message.includes(`"Mending Lesson" on ${monday15Label} has already started. Nothing was charged`), message);
+    assert.ok(message.includes(`"Class, 1 hour" on ${monday15Label} has already started. Nothing was charged`), message);
   }
-  assert.deepEqual([await countRows(shop, 'payments'), await stockOf(shop, tinId)], [0, 25]);
+  assert.deepEqual([await countRows(shop, 'payments'), await stockOf(shop, notebookId)], [0, 25]);
 });
 
 test('repeating a payment books once and shows the same, also after the time has started', async (t) => {
   const clock = clockAt('2027-01-04T09:00:00+01:00');
   const shop = await openTestShop(t, { now: clock.now });
-  const order = await placeOrder(shop, { [lessonId]: monday15 });
+  const order = await placeOrder(shop, { [classId]: monday15 });
   const payment = { tool: 'pay_order', args: paymentFor(order) };
 
   const [first, second] = await callAtOnce<OrderResult>(
@@ -366,17 +388,17 @@ test('repeating a payment books once and shows the same, also after the time has
 test('a service is booked until its hour is over, and then finished', async (t) => {
   const clock = clockAt('2027-01-04T09:00:00+01:00');
   const shop = await openTestShop(t, { now: clock.now });
-  const { purchase_code } = await placePaidOrder(shop, { [lessonId]: monday15, [repairId]: '2027-01-05T10:00:00+01:00' });
-  const lessonAt = async (time: string) => {
+  const { purchase_code } = await placePaidOrder(shop, { [classId]: monday15, [consultationId]: '2027-01-05T10:00:00+01:00' });
+  const classAt = async (time: string) => {
     clock.moveTo(time);
     const { items } = await shop.call<OrderResult>('get_order', { purchase_code });
-    assert.equal(items.find((item) => item.product_id === repairId)?.status, 'booked', 'each service has its own time');
-    return items.find((item) => item.product_id === lessonId)!;
+    assert.equal(items.find((item) => item.product_id === consultationId)?.status, 'booked', 'each service has its own time');
+    return items.find((item) => item.product_id === classId)!;
   };
 
-  assert.equal((await lessonAt('2027-01-04T15:30:00+01:00')).status, 'booked');
-  assert.equal((await lessonAt('2027-01-04T15:59:59.999+01:00')).status, 'booked');
-  const finished = await lessonAt('2027-01-04T16:00:00+01:00');
+  assert.equal((await classAt('2027-01-04T15:30:00+01:00')).status, 'booked');
+  assert.equal((await classAt('2027-01-04T15:59:59.999+01:00')).status, 'booked');
+  const finished = await classAt('2027-01-04T16:00:00+01:00');
   assert.equal(finished.status, 'finished');
   assert.equal(finished.next_action, 'Nothing: the time of this service has passed.');
   assert.equal(finished.service_time?.label, monday15Label);
@@ -384,10 +406,10 @@ test('a service is booked until its hour is over, and then finished', async (t) 
 
 test('each service has its own times, and one without free times says so', async (t) => {
   const shop = await openTestShop(t);
-  await placePaidOrder(shop, { [lessonId]: monday15 });
-  assert.equal((await freeTimes(shop, repairId)).length, 60);
+  await placePaidOrder(shop, { [classId]: monday15 });
+  assert.equal((await freeTimes(shop, consultationId)).length, 60);
 
-  const { product_id, times } = await shop.call<TimesResult>('find_times', { product_id: repairId });
+  const { product_id, times } = await shop.call<TimesResult>('find_times', { product_id: consultationId });
   await Promise.all(times.map((time) => placePaidOrder(shop, { [product_id]: time.start })));
   const full = await shop.call<TimesResult>('find_times', { product_id });
   assert.deepEqual(full.times, []);
@@ -396,15 +418,15 @@ test('each service has its own times, and one without free times says so', async
 
 test('the database itself refuses a second buyer for a time, and a time for an unpaid order', async (t) => {
   const shop = await openTestShop(t);
-  const { purchase_code } = await placePaidOrder(shop, { [lessonId]: monday15 });
-  await placePaidOrder(shop, { [lessonId]: monday10 });
+  const { purchase_code } = await placePaidOrder(shop, { [classId]: monday15 });
+  await placePaidOrder(shop, { [classId]: monday10 });
   await assert.rejects(shop.db.query('UPDATE booked_times SET service_start = $1', [monday15]), /violates unique/);
 
-  await placeOrder(shop, { [repairId]: monday15 });
+  await placeOrder(shop, { [consultationId]: monday15 });
   await assert.rejects(
     shop.db.query(
       `INSERT INTO booked_times SELECT product_id, service_start, order_id FROM order_items WHERE product_id = $1`,
-      [repairId],
+      [consultationId],
     ),
     /violates foreign key/,
   );

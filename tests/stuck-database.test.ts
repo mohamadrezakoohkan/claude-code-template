@@ -2,22 +2,22 @@ import assert from 'node:assert/strict';
 import type { Socket } from 'node:net';
 import { test } from 'node:test';
 import type { PoolClient } from 'pg';
-import { fillCart, openTestShop, type OrderResult, paymentFor, placeOrder, stockOf, tinId, waitForBlockedRequests, whileLocked } from './test-shop.ts';
+import { fillCart, notebookId, openTestShop, type OrderResult, paymentFor, placeOrder, stockOf, waitForBlockedRequests, whileLocked } from './test-shop.ts';
 
 test('a payment that waits too long gives up, and does not go through later', async (t) => {
   const shop = await openTestShop(t, { databaseTimeLimitMs: 1000 });
-  const order = await placeOrder(shop, { [tinId]: 1 });
+  const order = await placeOrder(shop, { [notebookId]: 1 });
   const { purchase_code } = order;
   t.mock.method(console, 'error', () => {}); // giving up is meant to be logged
 
-  const message = await whileLocked(shop.db, { table: 'products', id: tinId }, () =>
+  const message = await whileLocked(shop.db, { table: 'products', id: notebookId }, () =>
     shop.callAndFail('pay_order', paymentFor(order)),
   );
 
   assert.match(message, /safe to try the same call again/);
   await waitForBlockedRequests(shop.db, 0);
   assert.equal((await shop.call<OrderResult>('get_order', { purchase_code })).status, 'awaiting_payment');
-  assert.equal(await stockOf(shop, tinId), 25);
+  assert.equal(await stockOf(shop, notebookId), 25);
   assert.equal((await shop.call<OrderResult>('pay_order', paymentFor(order))).status, 'paid');
 });
 

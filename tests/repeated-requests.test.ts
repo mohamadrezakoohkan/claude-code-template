@@ -5,13 +5,13 @@ import {
   countRows,
   ebookId,
   fillCart,
+  notebookId,
   openTestShop,
   type OrderResult,
   paymentFor,
   placeOrder,
   placePaidOrder,
   stockOf,
-  tinId,
 } from './test-shop.ts';
 
 test('repeating checkout keeps one order, which shows the same', async (t) => {
@@ -47,8 +47,8 @@ for (const first of ['set_quantity', 'checkout'] as const) {
     const shop = await openTestShop(t);
     const { purchase_code } = await fillCart(shop);
     await shop.db.query(
-      `INSERT INTO products (id, name, description, type, price_euro_cents)
-       VALUES ('second-book', 'Second book', '', 'digital', 100)`,
+      `INSERT INTO products (id, name, description, type, price_euro_cents, is_for_sale)
+       VALUES ('second-book', 'Second book', '', 'digital', 100, true)`,
     );
     const setQuantity = { tool: 'set_quantity', args: { purchase_code, product_id: 'second-book', quantity: 1 } };
     const checkout = { tool: 'checkout', args: { purchase_code } };
@@ -69,7 +69,7 @@ for (const first of ['set_quantity', 'checkout'] as const) {
 
 test('repeating payment pays once and takes the stock once', async (t) => {
   const shop = await openTestShop(t, { secondsUntilReady: 0 });
-  const order = await placeOrder(shop, { [tinId]: 2 });
+  const order = await placeOrder(shop, { [notebookId]: 2 });
 
   const first = await shop.call<OrderResult>('pay_order', paymentFor(order));
   const second = await shop.call<OrderResult>('pay_order', paymentFor(order));
@@ -77,12 +77,12 @@ test('repeating payment pays once and takes the stock once', async (t) => {
   assert.equal(first.status, 'paid');
   assert.deepEqual(second, first);
   assert.equal(await countRows(shop, 'payments'), 1);
-  assert.equal(await stockOf(shop, tinId), 23);
+  assert.equal(await stockOf(shop, notebookId), 23);
 });
 
 test('two payments of the same order at once pay once and take the stock once', async (t) => {
   const shop = await openTestShop(t, { secondsUntilReady: 0 });
-  const order = await placeOrder(shop, { [tinId]: 2 });
+  const order = await placeOrder(shop, { [notebookId]: 2 });
   const payment = { tool: 'pay_order', args: paymentFor(order) };
 
   const [first, second] = await callAtOnce<OrderResult>(
@@ -94,7 +94,7 @@ test('two payments of the same order at once pay once and take the stock once', 
   assert.equal(first!.result?.status, 'paid');
   assert.deepEqual(second, first);
   assert.equal(await countRows(shop, 'payments'), 1);
-  assert.equal(await stockOf(shop, tinId), 23);
+  assert.equal(await stockOf(shop, notebookId), 23);
 });
 
 test('many buyers at once each get their own order and file', async (t) => {

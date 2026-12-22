@@ -8,6 +8,11 @@ The user asked for open questions to be answered this way while they are away. T
 3. Digital: quantity 0 or 1. Physical: a whole number up to current stock; above that, refuse and say how many are left. Service: one time per service; choosing another replaces it.
 4. Never ask for or store a name, email, address or note.
 
+## Catalog
+A product can be no longer for sale. Then the shop does not show it, and nobody can put it in a cart. A cart or an order that already holds it goes on as before: its quantity or time can still be changed, and it can be paid and received.
+
+The sample products are plain and fit any shop: an e-book, a notebook, a mug, a class and a consultation. The earlier ones, about mending, are no longer for sale.
+
 ## Checkout
 5. An empty cart is refused. A physical line needs a valid pickup point (fixed list of three made-up ones). Without physical lines, none is asked for or stored.
 6. Checkout refuses lines that are already unavailable, but reserves nothing.

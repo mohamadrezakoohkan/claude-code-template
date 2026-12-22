@@ -4,61 +4,61 @@ import { inTransaction } from './connection.ts';
 
 const sampleProducts = [
   {
-    id: 'the-mending-hour',
-    name: 'The Mending Hour (e-book)',
+    id: 'e-book',
+    name: 'E-book',
     description:
-      'A short e-book about repairing the things you own, one quiet hour a week. ' +
+      'A short sample e-book about how this shop works. ' +
       'A digital product: a plain text file (.txt) in English that you receive after paying.',
     type: 'digital',
     price_euro_cents: 490,
     stock: null,
   },
   {
-    id: 'sewing-tin',
-    name: 'Sewing Tin',
+    id: 'notebook',
+    name: 'Notebook',
     description:
-      'A small blue metal tin with ten needles, six colours of strong thread, spare buttons and scissors. ' +
+      'A lined notebook with a hard cover, A5, 96 pages. ' +
       'A physical product: you collect it at a pickup point.',
     type: 'physical',
-    price_euro_cents: 1850,
+    price_euro_cents: 650,
     stock: 25,
   },
   {
-    id: 'repaired-stoneware-bowl',
-    name: 'Repaired Stoneware Bowl',
+    id: 'mug',
+    name: 'Mug',
     description:
-      'A grey stoneware bowl, 22 cm wide, with one crack repaired in gold. There is only one. ' +
+      'A white ceramic mug for 300 ml. ' +
       'A physical product: you collect it at a pickup point.',
     type: 'physical',
-    price_euro_cents: 6400,
+    price_euro_cents: 1200,
     stock: 1,
   },
   {
-    id: 'mending-lesson',
-    name: 'Mending Lesson',
+    id: 'class',
+    name: 'Class, 1 hour',
     description:
-      'One hour alone with a teacher, who shows you how to darn a hole, sew on a button and close a seam. ' +
-      'Bring something that needs mending. A service: you choose a time and come to our workshop.',
+      'One hour of teaching for one person, on a topic you choose. ' +
+      'A service: you choose a time and come to our classroom.',
     type: 'service',
-    price_euro_cents: 3500,
+    price_euro_cents: 2800,
     stock: null,
   },
   {
-    id: 'repair-while-you-wait',
-    name: 'Repair While You Wait',
+    id: 'consultation',
+    name: 'Consultation, 1 hour',
     description:
-      'Bring one torn or worn piece of clothing, and a mender repairs it within the hour while you have tea. ' +
-      'A service: you choose a time and come to our repair counter.',
+      'One hour of advice for one person, on a question you bring. ' +
+      'A service: you choose a time and come to our office.',
     type: 'service',
-    price_euro_cents: 2800,
+    price_euro_cents: 3500,
     stock: null,
   },
 ];
 
 /** Where each sample service happens. The places are made up. */
 const servicePlaces = [
-  { product_id: 'mending-lesson', place: 'The Mending Room, 8 Thimble Lane, first floor' },
-  { product_id: 'repair-while-you-wait', place: 'Repair Counter, 21 Button Row' },
+  { product_id: 'class', place: 'Classroom, 8 Main Street, first floor' },
+  { product_id: 'consultation', place: 'Office, 21 Main Street' },
 ];
 
 /** Puts the sample products in the catalog. A product that is already there keeps its price and stock. */
@@ -68,8 +68,8 @@ export async function addSampleProducts(db: Pool): Promise<void> {
   await inTransaction(db, async (transaction) => {
     for (const product of sampleProducts) {
       await transaction.query(
-        `INSERT INTO products (id, name, description, type, price_euro_cents, stock)
-         VALUES ($1, $2, $3, $4, $5, $6)
+        `INSERT INTO products (id, name, description, type, price_euro_cents, stock, is_for_sale)
+         VALUES ($1, $2, $3, $4, $5, $6, true)
          ON CONFLICT (id) DO NOTHING`,
         [product.id, product.name, product.description, product.type, product.price_euro_cents, product.stock],
       );
@@ -84,7 +84,7 @@ export async function addSampleProducts(db: Pool): Promise<void> {
       `INSERT INTO digital_files (product_id, file_name, media_type, content)
        VALUES ($1, $2, $3, $4)
        ON CONFLICT (product_id) DO NOTHING`,
-      ['the-mending-hour', 'the-mending-hour.txt', 'text/plain; charset=utf-8', ebook],
+      ['e-book', 'e-book.txt', 'text/plain; charset=utf-8', ebook],
     );
   });
 }

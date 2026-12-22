@@ -9,12 +9,12 @@ import { connectToDatabase, localDatabase } from '../database/connection.ts';
 import { addSampleProducts } from '../database/sample-products.ts';
 import { applyTableDefinitions } from '../database/tables.ts';
 
-// The sample products. The shop starts with 25 sewing tins and a single bowl.
-export const ebookId = 'the-mending-hour';
-export const tinId = 'sewing-tin';
-export const bowlId = 'repaired-stoneware-bowl';
-export const lessonId = 'mending-lesson';
-export const repairId = 'repair-while-you-wait';
+// The sample products. The shop starts with 25 notebooks and a single mug.
+export const ebookId = 'e-book';
+export const notebookId = 'notebook';
+export const mugId = 'mug';
+export const classId = 'class';
+export const consultationId = 'consultation';
 
 /** What time it is in every test that does not bring its own clock: Monday 4 January 2027, 09:00 in the shop. */
 export const testNow = new Date('2027-01-04T09:00:00+01:00');

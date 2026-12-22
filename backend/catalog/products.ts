@@ -18,10 +18,11 @@ type OrderedProduct = { product_id: string; type: ProductType; quantity: number 
 const productColumns = 'id AS product_id, name, description, type, price_euro_cents, stock';
 
 export async function findProducts(db: Pool): Promise<Product[]> {
-  const products = await db.query<Product>(`SELECT ${productColumns} FROM products ORDER BY name`);
+  const products = await db.query<Product>(`SELECT ${productColumns} FROM products WHERE is_for_sale ORDER BY name`);
   return products.rows;
 }
 
+/** Finds a product, also when it is no longer for sale: a cart or an order may still hold it. */
 export async function findProduct(db: Pool | PoolClient, productId: string): Promise<Product> {
   const products = await db.query<Product>(`SELECT ${productColumns} FROM products WHERE id = $1`, [productId]);
   if (!products.rows[0]) {

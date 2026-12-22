@@ -5,8 +5,8 @@ import { inTransaction } from '../database/connection.ts';
 import { addSampleProducts } from '../database/sample-products.ts';
 import { applyTableDefinitions } from '../database/tables.ts';
 import {
-  bowlId,
   createEmptyDatabase,
+  mugId,
   openTestShop,
   placePaidOrder,
   undoWhenTestEnds,
@@ -15,11 +15,11 @@ import {
 
 test('starting the shop again keeps every order, price and stock', async (t) => {
   const shop = await openTestShop(t, { secondsUntilReady: 0 });
-  const paidOrder = await placePaidOrder(shop, { [bowlId]: 1 });
+  const paidOrder = await placePaidOrder(shop, { [mugId]: 1 });
   await shop.db.query(`UPDATE products SET price_euro_cents = 990, name = 'New name', description = 'New'`);
   const allProducts = async () => (await shop.db.query('SELECT * FROM products ORDER BY id')).rows;
   const productsBefore = await allProducts();
-  assert.equal(productsBefore.find((product) => product.id === bowlId).stock, 0);
+  assert.equal(productsBefore.find((product) => product.id === mugId).stock, 0);
 
   await applyTableDefinitions(shop.db);
   await addSampleProducts(shop.db);
