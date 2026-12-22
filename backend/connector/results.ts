@@ -17,8 +17,13 @@ export const notices = [
   'A lost purchase_code cannot be recovered.',
 ];
 
-const euroCents = z.number().int().describe('Whole euro cents: 490 means €4.90');
-const time = z.iso.datetime({ offset: true }).describe('Date and time on the clock of the shop, with its offset from UTC');
+// Every agent pays for reading these schemas. z.int() and z.iso.datetime() would add the largest possible number
+// and a long pattern to every field, so these two only name the kind of value.
+const wholeNumber = z.number().meta({ type: 'integer' });
+const dateTime = z.string().meta({ format: 'date-time' });
+
+const euroCents = wholeNumber.describe('Whole euro cents: 490 means €4.90');
+const time = dateTime.describe('Date and time on the clock of the shop, with its offset from UTC');
 const timeZone = z.string().describe('The time zone of the shop');
 const timeLabel = z.string().describe('The same time in words. Show it to the buyer unchanged');
 const nextStep = z.string().describe('What to do next');
@@ -38,7 +43,7 @@ const item = z.object({
   product_id: z.string(),
   product_name: z.string(),
   type: productType,
-  quantity: z.number().int(),
+  quantity: wholeNumber,
   price_euro_cents: euroCents.describe('The price of one, in whole euro cents: 490 means €4.90'),
   service_time: serviceTime.nullable().describe('The chosen time of a service. null for other products'),
   service_place: z.string().nullable().describe('Where the buyer goes for a service. null for other products'),
@@ -54,7 +59,7 @@ export const productsResult = z.object({
       description: z.string(),
       type: productType,
       price_euro_cents: euroCents,
-      stock: z.number().int().nullable().describe('How many are left. null for a digital product, which never runs out, and for a service: find_times shows its free times'),
+      stock: wholeNumber.nullable().describe('How many are left. null for a digital product, which never runs out, and for a service: find_times shows its free times'),
     }),
   ),
   next_step: nextStep,
@@ -64,7 +69,10 @@ export const timesResult = z.object({
   product_id: z.string(),
   product_name: z.string(),
   service_place: z.string().describe('Where the buyer goes for this service'),
-  times: z.array(serviceTime).describe('Every time that is still free, earliest first'),
+  times: z.array(serviceTime).describe('Every time that is still free up to last_day_shown, earliest first'),
+  last_day_shown: z
+    .string()
+    .describe('The last day this answer covers, in words. Later days are not full: they are not shown yet'),
   next_step: nextStep,
 });
 
@@ -80,11 +88,11 @@ export const cartResult = z.object({
 
 export const orderResult = z.object({
   purchase_code: purchaseCode,
-  checkout_number: z.number().int().describe('The checkout that this order shows. pay_order needs it'),
+  checkout_number: wholeNumber.describe('The checkout that this order shows. pay_order needs it'),
   status: z.enum(['awaiting_payment', 'paid']),
   items: z.array(
     item.extend({
-      status: z.enum(['awaiting_payment', 'ready_to_download', 'on_its_way', 'ready_for_pickup', 'collected', 'booked']),
+      status: z.enum(['awaiting_payment', 'ready_to_download', 'on_its_way', 'ready_for_pickup', 'collected', 'booked', 'finished']),
       next_action: z.string().describe('What to do next for this item'),
     }),
   ),
@@ -95,19 +103,24 @@ export const orderResult = z.object({
       time_zone: timeZone,
       ready_at: time,
       ready_at_label: timeLabel,
-      ready_in_seconds: z
-        .number()
-        .int()
-        .describe('How many seconds to wait, from this answer, until the parcel is ready. 0 when it is ready'),
+      ready_in_seconds: wholeNumber.describe(
+        'How many seconds to wait, from this answer, until the parcel is ready. 0 when it is ready',
+      ),
       collected_at: time.nullable(),
       collected_at_label: timeLabel.nullable(),
     })
     .nullable()
     .describe('All physical products of the order, in one parcel. null until the order is paid'),
   downloads: z
-    .array(z.object({ product_id: z.string(), file_name: z.string(), url: z.string() }))
+    .array(
+      z.object({
+        product_id: z.string(),
+        file_name: z.string(),
+        url: z.string().describe('Give this only to the buyer: it contains the purchase_code, which opens the whole order'),
+      }),
+    )
     .describe('Links to the digital products. Empty until the order is paid'),
-  notices: z.array(z.string()).describe('Tell the buyer these before paying'),
+  notices: z.array(z.string()).describe('Tell the buyer these before paying. Empty once the order is paid'),
   next_step: nextStep,
 });
 
@@ -119,12 +132,13 @@ export const fileResult = z.object({
 });
 
 export async function describeTimes(db: Pool, product_id: string, now: Clock): Promise<z.infer<typeof timesResult>> {
-  const { product_name, place, times } = await findFreeTimes(db, product_id, now);
+  const { product_name, place, times, last_day_shown } = await findFreeTimes(db, product_id, now);
   return {
     product_id,
     product_name,
     service_place: place,
     times,
+    last_day_shown,
     next_step:
       times.length > 0
         ? 'Let the buyer choose a time by its label. Then call set_time with its start, this product_id and the ' +
@@ -167,6 +181,7 @@ export async function describeOrder(
   shopUrl: string,
   secondsUntilReady: number,
   purchase_code: string,
+  now: Clock,
 ): Promise<z.infer<typeof orderResult>> {
   const order = await getOrder(db, purchase_code);
   const whatWasOrdered = {
@@ -175,7 +190,6 @@ export async function describeOrder(
     status: order.status,
     total_euro_cents: order.total_euro_cents,
     pickup_point: pickupPoints.find((point) => point.pickup_point_id === order.pickup_point_id) ?? null,
-    notices,
   };
 
   if (order.status === 'awaiting_payment') {
@@ -187,18 +201,23 @@ export async function describeOrder(
       items: order.items.map((item) => ({ ...describeItem(item), status: 'awaiting_payment', next_action })),
       parcel: null,
       downloads: [],
+      notices: needsPickupPoint(order.items) ? [...notices, parcelNotice(secondsUntilReady)] : notices,
       next_step: next_action,
     };
   }
 
   const files = await listFiles(db, purchase_code);
   const parcel = await getParcel(db, purchase_code, secondsUntilReady);
+  const moment = now();
+  const items = order.items.map((item) => {
+    const status = statusOfPaidItem(item, parcel, moment);
+    return { ...describeItem(item), status, next_action: nextActions[status] };
+  });
+  // A digital product never counts as done: the shop cannot know whether the buyer has read it.
+  const nothingLeft = items.every(({ status }) => status === 'collected' || status === 'finished');
   return {
     ...whatWasOrdered,
-    items: order.items.map((item) => {
-      const status = statusOfPaidItem(item.type, parcel);
-      return { ...describeItem(item), status, next_action: nextActions[status] };
-    }),
+    items,
     parcel: parcel
       ? {
           time_zone: shopTimeZone,
@@ -210,9 +229,15 @@ export async function describeOrder(
         }
       : null,
     downloads: files.map((file) => ({ ...file, url: downloadLink(shopUrl, purchase_code, file.product_id) })),
+    notices: [],
     next_step:
-      'Follow the next_action of each item. Keep the purchase_code: get_order shows this order again at any time.',
+      (nothingLeft ? 'Nothing is left to do for this order. ' : 'Follow the next_action of each item. ') +
+      'Keep the purchase_code: get_order shows this order again at any time.',
   };
+}
+
+function parcelNotice(secondsUntilReady: number): string {
+  return `The parcel is ready at the pickup point ${secondsUntilReady} seconds after payment.`;
 }
 
 const nextActions: Record<PaidItemStatus, string> = {
@@ -221,4 +246,5 @@ const nextActions: Record<PaidItemStatus, string> = {
   ready_for_pickup: 'Call collect_parcel to collect the parcel at the pickup point.',
   collected: 'Nothing: the buyer has it.',
   booked: 'Go to the service_place at the service_time and show your code: the purchase_code of this order.',
+  finished: 'Nothing: the time of this service has passed.',
 };

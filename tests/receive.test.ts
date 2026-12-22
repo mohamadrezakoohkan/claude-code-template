@@ -12,6 +12,7 @@ import {
   letTimePass,
   openTestShop,
   type OrderResult,
+  paymentFor,
   placeOrder,
   placePaidOrder,
   testNow,
@@ -39,6 +40,23 @@ test('a parcel is ready 60 seconds after payment, and not earlier', async (t) =>
 
   await letTimePass(shop, 10);
   assert.equal((await getOrder()).items[0]!.status, 'ready_for_pickup');
+});
+
+test('a buyer hears before paying how long the parcel takes, and nothing to hear before paying is left after it', async (t) => {
+  const shop = await openTestShop(t, { secondsUntilReady: 45 });
+  const parcelNotice = 'The parcel is ready at the pickup point 45 seconds after payment.';
+
+  const order = await placeOrder(shop, { [tinId]: 1, [ebookId]: 1 });
+  assert.equal(order.notices.at(-1), parcelNotice);
+  const { purchase_code } = order;
+  assert.deepEqual((await shop.call<OrderResult>('get_order', { purchase_code })).notices, order.notices);
+  const ebookOrder = await placeOrder(shop, { [ebookId]: 1 });
+  assert.deepEqual(ebookOrder.notices, order.notices.slice(0, -1), 'without a parcel, only the other notices');
+  assert.equal(ebookOrder.notices.length, 3);
+
+  const paidOrder = await shop.call<OrderResult>('pay_order', paymentFor(order));
+  assert.deepEqual(paidOrder.notices, []);
+  assert.deepEqual((await shop.call<OrderResult>('get_order', { purchase_code })).notices, []);
 });
 
 test('a buyer without a clock hears how many seconds are left until the parcel is ready', async (t) => {

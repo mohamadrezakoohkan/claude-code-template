@@ -26,6 +26,7 @@ export type TimesResult = {
   product_name: string;
   service_place: string;
   times: ServiceTime[];
+  last_day_shown: string;
   next_step: string;
 };
 

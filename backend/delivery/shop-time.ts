@@ -46,17 +46,18 @@ export function toShopTime(moment: Date): string {
 /** Describes one moment: "Monday 4 January 2027, 15:00:20, Madrid time (UTC+1)". */
 export function labelOfMoment(moment: Date): string {
   const { hour, minute, second } = partsOf(numberFormat, moment);
-  return `${dayOf(moment)}, ${hour}:${minute}:${second}, ${zoneOf(moment)}`;
+  return `${labelOfDay(moment)}, ${hour}:${minute}:${second}, ${zoneOf(moment)}`;
 }
 
 /** Describes a period within one day: "Monday 4 January 2027, 15:00-16:00, Madrid time (UTC+1)". */
 export function labelOfPeriod(start: Date, end: Date): string {
   const from = partsOf(numberFormat, start);
   const to = partsOf(numberFormat, end);
-  return `${dayOf(start)}, ${from.hour}:${from.minute}-${to.hour}:${to.minute}, ${zoneOf(start)}`;
+  return `${labelOfDay(start)}, ${from.hour}:${from.minute}-${to.hour}:${to.minute}, ${zoneOf(start)}`;
 }
 
-function dayOf(moment: Date): string {
+/** Describes a day: "Monday 4 January 2027". */
+export function labelOfDay(moment: Date): string {
   const { weekday, day, month, year } = partsOf(wordFormat, moment);
   return `${weekday} ${day} ${month} ${year}`;
 }

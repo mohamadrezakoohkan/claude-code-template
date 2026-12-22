@@ -63,7 +63,7 @@ function toolInput<Fields extends z.ZodRawShape>(fields: Fields) {
 export function createShopTools(db: Pool, shopUrl: string, secondsUntilReady: number, now: Clock): McpServer {
   const server = new McpServer({ name: 'online-shop', version: '0.1.0' }, { instructions });
   const describeCart = (code: string) => results.describeCart(db, code);
-  const describeOrder = (code: string) => results.describeOrder(db, shopUrl, secondsUntilReady, code);
+  const describeOrder = (code: string) => results.describeOrder(db, shopUrl, secondsUntilReady, code, now);
 
   server.registerTool(
     'find_products',
@@ -131,7 +131,8 @@ export function createShopTools(db: Pool, shopUrl: string, secondsUntilReady: nu
     {
       title: 'Find times',
       description:
-        'List the free times of a service in the next two weeks, and the place where it happens. ' +
+        'List the free times of a service in the next two weeks, up to last_day_shown, and the place where it happens. ' +
+        'Every listed time is really open, public holidays included. A time up to that day that is not listed is taken or closed. ' +
         'Listing a time does not reserve it. set_time puts the service in the cart at one of them.',
       inputSchema: toolInput({ product_id: productId }),
       outputSchema: results.timesResult,
@@ -268,6 +269,7 @@ export function createShopTools(db: Pool, shopUrl: string, secondsUntilReady: nu
       title: 'Collect the parcel',
       description:
         'Collect the parcel with all physical products of a paid order at its pickup point. ' +
+        'Collecting is simulated: this call stands for the buyer picking it up. ' +
         'It works once the parcel is ready: get_order shows how many seconds that takes. Repeating it changes nothing.',
       inputSchema: toolInput({ purchase_code: purchaseCode }),
       outputSchema: results.orderResult,

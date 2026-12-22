@@ -70,6 +70,24 @@ test('only times that have not started are shown, and the 14 days begin with tod
   }
 });
 
+test('a buyer reads which day is the last one shown, so later days do not look full', async (t) => {
+  const clock = clockAt(monday10);
+  const shop = await openTestShop(t, { now: clock.now });
+
+  for (const [now, lastDay] of [
+    ['2027-01-04T09:00:00+01:00', 'Sunday 17 January 2027'],
+    ['2026-12-31T16:00:00+01:00', 'Wednesday 13 January 2027'],
+    // Here it is already Tuesday in the shop, but still Monday in UTC.
+    ['2027-01-04T23:30:00Z', 'Monday 18 January 2027'],
+    // The clocks change on one of these days.
+    ['2027-03-20T23:30:00+01:00', 'Friday 2 April 2027'],
+  ] as const) {
+    clock.moveTo(now);
+    const { last_day_shown } = await shop.call<TimesResult>('find_times', { product_id: lessonId });
+    assert.equal(last_day_shown, lastDay, `at ${now}`);
+  }
+});
+
 test('the hours and labels stay right when the clocks change', async (t) => {
   const clock = clockAt('2027-03-26T09:00:00+01:00');
   const shop = await openTestShop(t, { now: clock.now });
@@ -340,9 +358,28 @@ test('repeating a payment books once and shows the same, also after the time has
   assert.equal(first!.result?.status, 'paid');
   assert.deepEqual(second, first);
 
-  clock.moveTo('2027-01-05T09:00:00+01:00');
+  clock.moveTo('2027-01-04T15:30:00+01:00');
   assert.deepEqual(await shop.call('pay_order', payment.args), first!.result);
   assert.equal(await countRows(shop, 'booked_times'), 1);
+});
+
+test('a service is booked until its hour is over, and then finished', async (t) => {
+  const clock = clockAt('2027-01-04T09:00:00+01:00');
+  const shop = await openTestShop(t, { now: clock.now });
+  const { purchase_code } = await placePaidOrder(shop, { [lessonId]: monday15, [repairId]: '2027-01-05T10:00:00+01:00' });
+  const lessonAt = async (time: string) => {
+    clock.moveTo(time);
+    const { items } = await shop.call<OrderResult>('get_order', { purchase_code });
+    assert.equal(items.find((item) => item.product_id === repairId)?.status, 'booked', 'each service has its own time');
+    return items.find((item) => item.product_id === lessonId)!;
+  };
+
+  assert.equal((await lessonAt('2027-01-04T15:30:00+01:00')).status, 'booked');
+  assert.equal((await lessonAt('2027-01-04T15:59:59.999+01:00')).status, 'booked');
+  const finished = await lessonAt('2027-01-04T16:00:00+01:00');
+  assert.equal(finished.status, 'finished');
+  assert.equal(finished.next_action, 'Nothing: the time of this service has passed.');
+  assert.equal(finished.service_time?.label, monday15Label);
 });
 
 test('each service has its own times, and one without free times says so', async (t) => {

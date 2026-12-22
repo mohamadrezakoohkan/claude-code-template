@@ -25,7 +25,7 @@ The user asked for open questions to be answered this way while they are away. T
 ## Receive (only after payment)
 15. Digital: the connector returns the file content itself, as often as asked.
 16. Physical: `on_its_way` -> `ready_for_pickup` -> `collected`. `ready_at` is payment time plus 60 seconds, adjustable for tests, worked out on reading (no background job). Collecting early is refused and shows `ready_at`. Collecting twice returns the first `collected_at`. All physical lines travel as one parcel.
-17. Service: the line is `booked` at payment and shows the time, the place and "show your code".
+17. Service: the line is `booked` at payment and shows the time, the place and "show your code". It is `finished` once its hour is over.
 18. Each order line shows its type, its status and the next action.
 
 ## Service times

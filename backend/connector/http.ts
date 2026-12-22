@@ -12,7 +12,8 @@ import { createShopTools } from './tools.ts';
 /**
  * Starts the only way into the shop from outside: /mcp for the tools, /downloads for the files.
  * Port 0 picks any free port. A parcel is ready secondsUntilReady after its payment. The clock decides which
- * times of a service have started, wherever that matters: when listing, choosing, checking out and paying.
+ * times of a service have started or ended, wherever that matters: when listing, choosing, checking out and
+ * paying, and in the status of a booked service.
  */
 export async function startConnector(
   db: Pool,

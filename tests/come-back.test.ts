@@ -10,7 +10,9 @@ import {
   type OrderResult,
   paymentFor,
   placeOrder,
+  placePaidOrder,
   stockOf,
+  testNow,
   type TimesResult,
   tinId,
 } from './test-shop.ts';
@@ -44,6 +46,25 @@ test('a buyer who comes back with only the code can finish by doing what each an
   const received = await shop.call<OrderResult>('collect_parcel', { purchase_code });
   assert.equal(received.items.find((item) => item.product_id === tinId)?.status, 'collected');
   await shop.call('get_file', { purchase_code, product_id: ebookId });
+});
+
+test('an order says that nothing is left to do only when that is true for every item', async (t) => {
+  let now = testNow;
+  const shop = await openTestShop(t, { secondsUntilReady: 0, now: () => now });
+  const lessonStart = '2027-01-04T15:00:00+01:00';
+  const withoutEbook = await placePaidOrder(shop, { [tinId]: 1, [lessonId]: lessonStart });
+  const withEbook = await placePaidOrder(shop, { [tinId]: 1, [ebookId]: 1 });
+  const nextStepOf = async ({ purchase_code }: OrderResult) =>
+    (await shop.call<OrderResult>('get_order', { purchase_code })).next_step;
+  for (const { next_step } of [withoutEbook, withEbook]) assert.match(next_step, /^Follow the next_action of each item/);
+
+  for (const { purchase_code } of [withoutEbook, withEbook]) await shop.call('collect_parcel', { purchase_code });
+  assert.match(await nextStepOf(withoutEbook), /^Follow the next_action/, 'the lesson is still to come');
+
+  now = new Date('2027-01-04T16:00:00+01:00');
+  assert.match(await nextStepOf(withoutEbook), /^Nothing is left to do for this order\. Keep the purchase_code/);
+  // The shop cannot know whether the buyer has read the e-book, so get_file stays the next action.
+  assert.match(await nextStepOf(withEbook), /^Follow the next_action/);
 });
 
 test('when a product sells out before payment, the buyer can still buy the rest', async (t) => {

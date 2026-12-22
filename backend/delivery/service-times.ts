@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { BuyerError } from '../buyer-error.ts';
 import { findProduct, lockProducts, type Product } from '../catalog/products.ts';
-import { type Clock, labelOfPeriod, offsetAt, shopTimeZone, toShopTime } from './shop-time.ts';
+import { type Clock, labelOfDay, labelOfPeriod, offsetAt, shopTimeZone, toShopTime } from './shop-time.ts';
 
 // Every service can be booked Monday to Friday, at these hours of the shop's clock.
 const startHours = [10, 11, 12, 13, 14, 15];
@@ -18,10 +18,14 @@ export function describeTime(start: Date): ServiceTime {
 }
 
 function labelOf(start: Date): string {
-  return labelOfPeriod(start, new Date(start.getTime() + minutesPerService * 60_000));
+  return labelOfPeriod(start, endOfTime(start));
 }
 
-/** Lists the times of a service that a buyer can still choose, and the place where it happens. */
+export function endOfTime(start: Date): Date {
+  return new Date(start.getTime() + minutesPerService * 60_000);
+}
+
+/** Lists the times of a service that a buyer can still choose, the last day it looked at, and the place. */
 export async function findFreeTimes(db: Pool, productId: string, now: Clock) {
   const product = await findProduct(db, productId);
   refuseOtherProducts(product);
@@ -31,23 +35,32 @@ export async function findFreeTimes(db: Pool, productId: string, now: Clock) {
     [productId],
   );
   const bookedStarts = new Set(booked.rows.map((row) => row.service_start.getTime()));
+  const moment = now(); // once, so that the times and the last day always belong together
   return {
     product_name: product.name,
     place: services.rows[0]!.place,
-    times: startsToChooseFrom(now())
+    times: startsToChooseFrom(moment)
       .filter((start) => !bookedStarts.has(start.getTime()))
       .map(describeTime),
+    last_day_shown: labelOfDay(daysToShow(moment).at(-1)!),
   };
+}
+
+/** Every day a buyer can choose from, weekends included, as noon in UTC on that day. */
+function daysToShow(now: Date): Date[] {
+  const today = toShopTime(now).slice(0, 10);
+  return Array.from({ length: daysToChooseFrom }, (_, daysFromToday) => {
+    // Count the days in UTC, where every day has 24 hours.
+    const noon = new Date(`${today}T12:00:00Z`);
+    noon.setUTCDate(noon.getUTCDate() + daysFromToday);
+    return noon;
+  });
 }
 
 /** Every start that follows from the opening hours and has not passed, whether it is taken or not. */
 function startsToChooseFrom(now: Date): Date[] {
   const starts: Date[] = [];
-  const today = toShopTime(now).slice(0, 10);
-  for (let daysFromToday = 0; daysFromToday < daysToChooseFrom; daysFromToday++) {
-    // Count the days in UTC, where every day has 24 hours.
-    const noon = new Date(`${today}T12:00:00Z`);
-    noon.setUTCDate(noon.getUTCDate() + daysFromToday);
+  for (const noon of daysToShow(now)) {
     const isWeekend = noon.getUTCDay() === 0 || noon.getUTCDay() === 6;
     if (isWeekend) continue;
 

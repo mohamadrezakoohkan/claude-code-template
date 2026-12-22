@@ -369,6 +369,23 @@ test('the tools explain themselves to a buyer who has no other help', async (t) 
   }
 });
 
+test('the tool listing says what a buyer could misunderstand, and leaves out what only costs reading time', async (t) => {
+  const shop = await openTestShop(t);
+  const { tools } = await shop.client.listTools();
+  const describedIn = (name: string) => JSON.stringify(tools.find((tool) => tool.name === name));
+
+  assert.match(describedIn('find_times'), /really open, public holidays included.*not listed is taken or closed/);
+  assert.match(describedIn('collect_parcel'), /Collecting is simulated: this call stands for the buyer picking it up/);
+  assert.match(describedIn('get_order'), /"url":\{[^}]*only to the buyer: it contains the purchase_code/);
+
+  // Every agent pays for the whole listing. These two say nothing that the type and format do not say already.
+  const outputs = JSON.stringify(tools.map((tool) => tool.outputSchema));
+  assert.doesNotMatch(outputs, /"pattern"/);
+  assert.ok(!outputs.includes(String(Number.MAX_SAFE_INTEGER)));
+  assert.match(outputs, /"type":"integer"/);
+  assert.match(outputs, /"format":"date-time"/);
+});
+
 test('an order keeps its names and prices when the catalog changes', async (t) => {
   const shop = await openTestShop(t);
   const order = await placeOrder(shop, { [tinId]: 2 });
