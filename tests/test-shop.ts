@@ -74,17 +74,23 @@ export type OrderResult = {
 /** Either the result of a tool, or the message the buyer sees when it is refused. */
 type Attempt<Result> = { result: Result; refusal?: undefined } | { result?: undefined; refusal: string };
 
-export type TestShop = {
-  /** Direct access to this shop's own database, to change prices or count what was saved. */
-  db: Pool;
-  client: Client;
-  mcpUrl: string;
+/** The ways in which a test calls the tools of a shop. */
+export type ToolCalls = {
   /** Calls a tool that may succeed or be refused. */
   attempt: <Result>(tool: string, args?: Record<string, unknown>) => Promise<Attempt<Result>>;
   /** Calls a tool that must succeed. */
   call: <Result>(tool: string, args?: Record<string, unknown>) => Promise<Result>;
   /** Calls a tool that must fail, and returns the message the buyer sees. */
   callAndFail: (tool: string, args?: Record<string, unknown>) => Promise<string>;
+};
+
+export type TestShop = ToolCalls & {
+  /** Direct access to this shop's own database, to change prices or count what was saved. */
+  db: Pool;
+  client: Client;
+  mcpUrl: string;
+  /** For what a test itself starts on this shop's database: it must end before the database is removed. */
+  undoSteps: UndoSteps;
 };
 
 type ShopOptions = {
@@ -123,6 +129,10 @@ export async function openTestShop(t: TestContext, options: ShopOptions = {}): P
   await client.connect(new StreamableHTTPClientTransport(new URL(connector.mcpUrl)));
   undoSteps.push(() => client.close());
 
+  return { db, client, mcpUrl: connector.mcpUrl, undoSteps, ...toolCallsOf(client) };
+}
+
+export function toolCallsOf(client: Client): ToolCalls {
   async function attempt<Result>(tool: string, args: Record<string, unknown> = {}): Promise<Attempt<Result>> {
     const answer = await client.callTool({ name: tool, arguments: args });
     if (!answer.isError) return { result: answer.structuredContent as Result };
@@ -130,9 +140,6 @@ export async function openTestShop(t: TestContext, options: ShopOptions = {}): P
   }
 
   return {
-    db,
-    client,
-    mcpUrl: connector.mcpUrl,
     attempt,
     async call<Result>(tool: string, args?: Record<string, unknown>) {
       const { result, refusal } = await attempt<Result>(tool, args);
@@ -162,7 +169,7 @@ function readFailure({ content, structuredContent }: CallToolResult): string {
 type Contents = Record<string, number | string>;
 
 /** Makes a new cart that holds these products. */
-export async function fillCart(shop: TestShop, contents: Contents = { [ebookId]: 1 }): Promise<CartResult> {
+export async function fillCart(shop: ToolCalls, contents: Contents = { [ebookId]: 1 }): Promise<CartResult> {
   let cart = await shop.call<CartResult>('create_cart');
   const { purchase_code } = cart;
   for (const [product_id, content] of Object.entries(contents)) {
@@ -175,7 +182,7 @@ export async function fillCart(shop: TestShop, contents: Contents = { [ebookId]:
 }
 
 /** Orders these products without paying for them, at the first pickup point if one is needed. */
-export async function placeOrder(shop: TestShop, contents?: Contents): Promise<OrderResult> {
+export async function placeOrder(shop: ToolCalls, contents?: Contents): Promise<OrderResult> {
   const { purchase_code, pickup_points } = await fillCart(shop, contents);
   const pickup_point_id = pickup_points[0]?.pickup_point_id;
   return shop.call<OrderResult>('checkout', { purchase_code, pickup_point_id });
@@ -203,7 +210,7 @@ export async function letTimePass(shop: TestShop, seconds: number): Promise<void
   await shop.db.query('UPDATE payments SET paid_at = paid_at - make_interval(secs => $1)', [seconds]);
 }
 
-type UndoSteps = (() => Promise<unknown>)[];
+export type UndoSteps = (() => Promise<unknown>)[];
 
 /** Whatever is added to the returned list is done when the test ends, last step first. */
 export function undoWhenTestEnds(t: TestContext): UndoSteps {

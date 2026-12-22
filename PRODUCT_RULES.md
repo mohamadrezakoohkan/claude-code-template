@@ -46,6 +46,34 @@ E-book, then physical, then services with mixed carts, then the page. One tested
 Build `interface/` with a test-only local stand-in for the Claude link that passes calls to the real connector. Mark reading tools read-only. The page cannot fetch from 127.0.0.1.
 
 ## Needs the user
-1. Add the shop as a local server in their Claude app.
+1. Add the shop as a local server in their Claude app: see "Add the shop to the Claude app" below.
 2. Approve the page's access to the shop once it is published privately.
 3. Decide whether anyone else may use it (public address, hosting, sharing).
+
+## Add the shop to the Claude app
+These steps are for the Claude desktop app on a Mac. They have not been tried in the Claude app itself yet: only the tests have started the shop in this way.
+
+1. Find the two paths. In the Terminal, in the project folder:
+   - `which node` gives the path of Node. `node --version` must say 22.18 or newer.
+   - `pwd` gives the path of the project folder.
+2. In the Claude app, open Settings > Developer > Edit Config. This shows the file `claude_desktop_config.json`. Add the shop, with your own two paths written in full (`~` does not work here). If the file already has `mcpServers`, add only the `online-shop` part inside it, and replace an older `online-shop`:
+
+   ```json
+   {
+     "mcpServers": {
+       "online-shop": {
+         "command": "PATH_OF_NODE",
+         "args": ["PATH_OF_PROJECT_FOLDER/backend/start-stdio.ts"]
+       }
+     }
+   }
+   ```
+
+3. Start the database: `colima start`, then `npm run dev` in the project folder. Once it says that the shop is open, Ctrl+C may stop it: the database keeps running. Do this again after every restart of the Mac.
+4. Quit the Claude app completely (Cmd+Q) and open it again. It now starts the shop itself.
+
+Good to know:
+- The order of steps 3 and 4 does not matter. Without the database every call fails, and once it runs they work, without a restart of the app.
+- The Claude app and `npm run dev` can run at the same time. They share the same products, stock and orders.
+- Orders in the Claude app show no download links, because only `npm run dev` can serve them. `get_file` gives the same files.
+- If it does not work, read `~/Library/Logs/Claude/mcp-server-online-shop.log`. If Node was updated or the project folder moved, the paths have changed: do steps 1, 2 and 4 again.

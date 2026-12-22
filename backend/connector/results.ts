@@ -141,7 +141,7 @@ export const orderResult = z.object({
         url: z.string().describe('Give this only to the buyer: it contains the purchase_code, which opens the whole order'),
       }),
     )
-    .describe('Links to the digital products. Empty until the order is paid'),
+    .describe('Links to the digital products. Empty until the order is paid, or when this connection has no links: get_file always works'),
   notices: z.array(z.string()).describe('Tell the buyer these before paying. Empty once the order is paid'),
   next_step: nextStep,
 });
@@ -200,7 +200,7 @@ function nextStepOfCart(cart: Cart): string {
 
 export async function describeOrder(
   db: Pool,
-  shopUrl: string,
+  shopUrl: string | undefined,
   secondsUntilReady: number,
   purchase_code: string,
   now: Clock,
@@ -251,7 +251,7 @@ export async function describeOrder(
           collected_at_label: parcel.collected_at && labelOfMoment(parcel.collected_at),
         }
       : null,
-    downloads: files.map((file) => ({ ...file, url: downloadLink(shopUrl, purchase_code, file.product_id) })),
+    downloads: shopUrl ? files.map((file) => ({ ...file, url: downloadLink(shopUrl, purchase_code, file.product_id) })) : [],
     notices: [],
     next_step:
       (nothingLeft ? 'Nothing is left to do for this order. ' : 'Follow the next_action of each item. ') +
@@ -264,7 +264,7 @@ function parcelNotice(secondsUntilReady: number): string {
 }
 
 const nextActions: Record<PaidItemStatus, string> = {
-  ready_to_download: 'Call get_file with this product_id to get the content, or open its url in downloads.',
+  ready_to_download: 'Call get_file with this product_id to get the content, or open its url if downloads has one.',
   on_its_way: 'Wait as many seconds as the ready_in_seconds of the parcel says, then call collect_parcel.',
   ready_for_pickup: 'Call collect_parcel to collect the parcel at the pickup point.',
   collected: 'Nothing: the buyer has it.',

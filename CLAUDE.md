@@ -60,6 +60,7 @@ tests/          full purchases, from find to receive
 - **Before anything else after a restart:** `colima start` starts Docker, which runs the database container.
 - **Run:** `npm run dev` starts the database container and the backend.
 - **Shop page:** `npm run page` shows the page in a normal browser, while `npm run dev` runs. It also lists how to see each failure.
+- **Claude app:** the Claude app starts `backend/start-stdio.ts` itself. "Add the shop to the Claude app" in `PRODUCT_RULES.md` says how to set that up.
 - **Test:** `npm test` runs the full purchase tests. It needs Docker too, and never touches the development data.
 - **Typecheck:** `npm run typecheck` checks the types.
 

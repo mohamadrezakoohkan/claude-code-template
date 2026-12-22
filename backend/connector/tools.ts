@@ -59,8 +59,11 @@ function toolInput<Fields extends z.ZodRawShape>(fields: Fields) {
   });
 }
 
-/** Creates the MCP server with every tool a buyer needs. Each tool only calls the shop's own functions. */
-export function createShopTools(db: Pool, shopUrl: string, secondsUntilReady: number, now: Clock): McpServer {
+/**
+ * Creates the MCP server with every tool a buyer needs. Each tool only calls the shop's own functions.
+ * Without a shopUrl nothing serves download links, so orders show none.
+ */
+export function createShopTools(db: Pool, shopUrl: string | undefined, secondsUntilReady: number, now: Clock): McpServer {
   const server = new McpServer({ name: 'online-shop', version: '0.1.0' }, { instructions });
   const describeCart = (code: string) => results.describeCart(db, code);
   const describeOrder = (code: string) => results.describeOrder(db, shopUrl, secondsUntilReady, code, now);
@@ -237,7 +240,7 @@ export function createShopTools(db: Pool, shopUrl: string, secondsUntilReady: nu
       title: 'See an order',
       description:
         'See what an order holds, whether it is paid, and the status and next action of every item. ' +
-        'After payment it also shows the download links, when the parcel is ready, and when and where to go for a service.',
+        'After payment it also shows any download links, when the parcel is ready, and when and where to go for a service.',
       inputSchema: toolInput({ purchase_code: purchaseCode }),
       outputSchema: results.orderResult,
       annotations: { readOnlyHint: true, openWorldHint: false },
