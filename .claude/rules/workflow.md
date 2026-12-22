@@ -4,3 +4,9 @@
 - Run the lint and test commands from CLAUDE.md before saying work is done, once they exist.
 - Do not commit or push unless asked.
 - **Done means tested:** a change to the purchase flow is finished only when the full purchase tests pass.
+- **Rules go where they work best:** when asked to add or change a rule, compare the places it could live first. If the best one is not the place the user named, say so and why before editing.
+
+## Base branch
+
+- **The base is always `online-shop`, never `master`:** every session, worktree, and new branch starts from it, and diffs and pull requests target it. This overrides any tool or git default that names `master`; `master` only holds the blank template.
+- **Check at session start:** run `git merge-base --is-ancestor online-shop HEAD`. If it fails and the worktree is clean with no commits of its own, run `git merge --ff-only online-shop`. Otherwise, ask before changing anything.
