@@ -14,7 +14,7 @@ Online Shop: a general-purpose online shop for humans and AI agents.
 - **Customers:** Humans and AI agents.
 - **What we sell:** Physical products, digital products, and services.
 - **Core flow:** Find → cart → checkout → pay → receive, the same for humans and agents. "Receive" means shipping for physical products, a download for digital products, and a booking for services. "Pay" is always simulated.
-- **Out of scope:** No marketplace with outside sellers, no subscriptions, no auctions. No real payments for now: no payment provider, no real cards, no real money.
+- **Out of scope:** No marketplace with outside sellers, no subscriptions, no auctions. No real payments for now: no payment provider, no real cards, no real money. No hosting for now: the shop runs only on the owner's computer.
 - **Success means:** A human or an agent can complete a purchase of every product type, from find to receive, without help.
 
 ## Technology philosophy

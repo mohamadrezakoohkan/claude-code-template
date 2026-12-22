@@ -48,7 +48,7 @@ Build `interface/` with a test-only local stand-in for the Claude link that pass
 ## Needs the user
 1. Add the shop as a local server in their Claude app: see "Add the shop to the Claude app" below.
 2. Approve the page's access to the shop once it is published privately.
-3. Decide whether anyone else may use it (public address, hosting, sharing).
+3. Decide whether to share it with anyone else. Hosting and a public address are out of scope for now.
 
 ## Add the shop to the Claude app
 These steps are for the Claude desktop app on a Mac. They have not been tried in the Claude app itself yet: only the tests have started the shop in this way.
