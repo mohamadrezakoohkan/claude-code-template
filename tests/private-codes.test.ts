@@ -66,7 +66,7 @@ test('every tool answers every wrong code with the same words', async (t) => {
   for (const [tool, input] of Object.entries(otherInput)) {
     for (const wrongCode of ['nonsense', '', almostTheCode, purchase_code.toUpperCase(), `${purchase_code}\0`]) {
       const message = await shop.callAndFail(tool, { purchase_code: wrongCode, ...input });
-      assert.equal(message, 'No cart or order has this purchase_code. Check the code, or call create_cart to start a new cart.');
+      assert.equal(message, 'No cart or order has this purchase code. Check the code, or call create_cart to start a new cart.');
     }
   }
   assert.equal(log.mock.callCount(), 0, 'a mistake of the buyer is not a fault in the shop');

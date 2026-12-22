@@ -130,10 +130,10 @@ test('get_file only gives files from a paid order', async (t) => {
   // Each refusal gives only the reason that applies.
   for (const { order, product_id, reason } of [
     { order: unpaidOrder, product_id: ebookId, reason: 'no file to get yet: this order is not paid.' },
-    { order: unpaidOrder, product_id: tinId, reason: 'no file to get: this order holds no product with this product_id.' },
-    { order: tinOrder, product_id: ebookId, reason: 'no file to get: this order holds no product with this product_id.' },
+    { order: unpaidOrder, product_id: tinId, reason: 'no file to get: this order does not hold this product.' },
+    { order: tinOrder, product_id: ebookId, reason: 'no file to get: this order does not hold this product.' },
     { order: tinOrder, product_id: tinId, reason: 'no file to get: "Sewing Tin" is not a digital product.' },
-    { order: ebookOrder, product_id: 'none', reason: 'no file to get: this order holds no product with this product_id.' },
+    { order: ebookOrder, product_id: 'none', reason: 'no file to get: this order does not hold this product.' },
   ]) {
     const { purchase_code } = order;
     const message = await shop.callAndFail('get_file', { purchase_code, product_id });
@@ -149,7 +149,7 @@ test('checkout asks for a pickup point only when there is something to pick up',
   const storedPickupPoints = async () => (await shop.db.query('SELECT pickup_point_id FROM orders')).rows;
 
   assert.equal(new Set(pickup_points.map((point) => point.pickup_point_id)).size, 3);
-  assert.match(await shop.callAndFail('checkout', { purchase_code }), /needs a pickup_point_id.*get_cart/);
+  assert.match(await shop.callAndFail('checkout', { purchase_code }), /needs a pickup point.*get_cart/);
   const unknown = await shop.callAndFail('checkout', { purchase_code, pickup_point_id: 'my-home' });
   for (const point of pickup_points) assert.ok(unknown.includes(point.pickup_point_id), unknown);
   assert.deepEqual(await storedPickupPoints(), []);
@@ -181,7 +181,8 @@ test('checkout itself refuses a pickup point that does not exist, whoever calls 
   for (const unknown of ['my-home', '']) {
     await assert.rejects(checkout(shop.db, purchase_code, unknown, () => testNow), (error) => {
       assert.ok(error instanceof BuyerError);
-      assert.match(error.message, /No pickup point has this pickup_point_id.*get_cart.*checkout/);
+      assert.equal(error.message, 'The shop does not have this pickup point.');
+      assert.match(error.nextStep, /get_cart.*checkout/);
       return true;
     });
     await assert.rejects(checkout(shop.db, ebookCart, unknown, () => testNow), /no physical product/);

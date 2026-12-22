@@ -1,5 +1,7 @@
+import type { ToolErrorResult } from '@modelcontextprotocol/server';
 import type { Pool } from 'pg';
 import * as z from 'zod';
+import type { BuyerError } from '../buyer-error.ts';
 import { type Cart, getCart, type Item } from '../cart/cart.ts';
 import { listFiles } from '../delivery/digital-files.ts';
 import { type PaidItemStatus, statusOfPaidItem } from '../delivery/item-status.ts';
@@ -10,11 +12,11 @@ import { type Clock, labelOfMoment, shopTimeZone, toShopTime } from '../delivery
 import { getOrder } from '../orders/orders.ts';
 import { downloadLink } from './downloads.ts';
 
-/** What every buyer must know before paying. */
+/** What every buyer must know before paying. People read these too, so they name no tools or fields. */
 export const notices = [
   'Tax and delivery are included in the prices.',
   'An order cannot be cancelled once it is paid.',
-  'A lost purchase_code cannot be recovered.',
+  'A lost purchase code cannot be recovered.',
 ];
 
 // Every agent pays for reading these schemas. z.int() and z.iso.datetime() would add the largest possible number
@@ -50,6 +52,23 @@ const item = z.object({
 });
 
 const pickupPoint = z.object({ pickup_point_id: z.string(), name: z.string(), address: z.string() });
+
+/**
+ * What a refusal holds: two texts, first the message for people and then the next step for agents. An agent reads
+ * both. The page knows a refusal by its two texts, and shows a person only the first. A tool that fails with one text
+ * has a fault, or got input that no buyer can type in the page.
+ * There is no structuredContent: it would not match the outputSchema of the tool, and some clients then throw the
+ * whole answer away.
+ */
+export function describeRefusal({ message, nextStep }: BuyerError): ToolErrorResult {
+  return {
+    isError: true,
+    content: [
+      { type: 'text', text: message },
+      { type: 'text', text: nextStep },
+    ],
+  };
+}
 
 export const productsResult = z.object({
   products: z.array(
@@ -90,6 +109,9 @@ export const orderResult = z.object({
   purchase_code: purchaseCode,
   checkout_number: wholeNumber.describe('The checkout that this order shows. pay_order needs it'),
   status: z.enum(['awaiting_payment', 'paid']),
+  cart_has_changed: z
+    .boolean()
+    .describe('true when the cart is no longer what this checkout shows: call checkout again before paying'),
   items: z.array(
     item.extend({
       status: z.enum(['awaiting_payment', 'ready_to_download', 'on_its_way', 'ready_for_pickup', 'collected', 'booked', 'finished']),
@@ -188,6 +210,7 @@ export async function describeOrder(
     purchase_code,
     checkout_number: order.checkout_number,
     status: order.status,
+    cart_has_changed: order.cart_has_changed,
     total_euro_cents: order.total_euro_cents,
     pickup_point: pickupPoints.find((point) => point.pickup_point_id === order.pickup_point_id) ?? null,
   };

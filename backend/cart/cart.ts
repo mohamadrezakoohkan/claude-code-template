@@ -49,23 +49,26 @@ export async function setQuantity(db: Pool, purchaseCode: string, productId: str
     const product = await findProduct(transaction, productId);
     if (product.type === 'service' && quantity > 0) {
       throw new BuyerError(
-        `"${product.name}" is a service, so it needs a time instead of a quantity. The cart was not changed. ` +
-          'Call find_times to see its free times, then set_time with one of them. Only quantity 0 works here: it removes the service.',
+        `"${product.name}" is a service, so it needs a time instead of a quantity. The cart was not changed.`,
+        'Call find_times to see its free times, then set_time with one of them. Only quantity 0 works here: it removes the service.',
       );
     }
     if (product.type === 'digital' && quantity > 1) {
-      throw new BuyerError(`"${product.name}" is a digital product, so one is enough. Use quantity 1, or 0 to remove it.`);
+      throw new BuyerError(
+        `"${product.name}" is a digital product, so one is enough. The cart was not changed.`,
+        'Use quantity 1, or 0 to remove it.',
+      );
     }
     if (product.stock === 0 && quantity > 0) {
       throw new BuyerError(
-        `"${product.name}" is sold out. The cart was not changed. Call find_products to see what else is for sale. ` +
-          'If the cart holds this product, call set_quantity with quantity 0 to remove it.',
+        `"${product.name}" is sold out. The cart was not changed.`,
+        'Call find_products to see what else is for sale. If the cart holds this product, call set_quantity with quantity 0 to remove it.',
       );
     }
     if (product.stock !== null && quantity > product.stock) {
       throw new BuyerError(
-        `"${product.name}" has only ${product.stock} left. The cart was not changed. ` +
-          `Use a quantity from 0 to ${product.stock}; 0 removes the product.`,
+        `"${product.name}" has only ${product.stock} left. The cart was not changed.`,
+        `Use a quantity from 0 to ${product.stock}; 0 removes the product.`,
       );
     }
 
@@ -146,7 +149,7 @@ export async function findCart(db: Pool | PoolClient, purchaseCode: string): Pro
     [purchaseCode],
   );
   if (!cart.rows[0]) {
-    throw new BuyerError('No cart or order has this purchase_code. Check the code, or call create_cart to start a new cart.');
+    throw new BuyerError('No cart or order has this purchase code.', 'Check the code, or call create_cart to start a new cart.');
   }
   return cart.rows[0];
 }
@@ -171,8 +174,8 @@ export async function lockUnpaidCart(transaction: PoolClient, purchaseCode: stri
 function refusePaidCart(cart: CartState): void {
   if (cart.is_paid) {
     throw new BuyerError(
-      'This purchase is already paid, so its cart is closed. ' +
-        'Call get_order to see it, or create_cart to buy something else.',
+      'This purchase is already paid, so its cart is closed.',
+      'Call get_order to see it, or create_cart to buy something else.',
     );
   }
 }

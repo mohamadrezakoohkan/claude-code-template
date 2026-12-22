@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "node database/start.ts && exec node backend/start.ts",
+    "page": "node tests/interface-stand-in.ts",
     "test": "node database/start.ts && node --test 'tests/*.test.ts'",
     "typecheck": "tsc"
   },

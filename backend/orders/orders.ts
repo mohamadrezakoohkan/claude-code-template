@@ -33,24 +33,30 @@ export async function checkout(
     const cart = await lockUnpaidCart(transaction, purchaseCode);
     const { items } = await getCart(transaction, purchaseCode);
     if (items.length === 0) {
-      throw new BuyerError('This cart is empty, so there is nothing to check out. Call set_quantity first, or set_time for a service.');
+      throw new BuyerError(
+        'This cart is empty, so there is nothing to check out.',
+        'Call set_quantity first, or set_time for a service.',
+      );
     }
     await refuseMissingStock(transaction, items);
     await refuseUnavailableTimes(transaction, items, now);
 
     if (needsPickupPoint(items) && pickupPointId === undefined) {
       throw new BuyerError(
-        'This cart holds a physical product, so checkout needs a pickup_point_id. Call get_cart to see the pickup_points.',
+        'This cart holds a physical product, so it needs a pickup point.',
+        'Call get_cart to see the pickup_points, then checkout with the pickup_point_id of one of them.',
       );
     }
     if (!needsPickupPoint(items) && pickupPointId !== undefined) {
       throw new BuyerError(
-        'This cart holds no physical product, so there is nothing to pick up. Call checkout without pickup_point_id.',
+        'This cart holds no physical product, so there is nothing to pick up.',
+        'Call checkout without pickup_point_id.',
       );
     }
     if (pickupPointId !== undefined && !pickupPoints.some((point) => point.pickup_point_id === pickupPointId)) {
       throw new BuyerError(
-        'No pickup point has this pickup_point_id. Call get_cart to see the pickup_points, then checkout with one of them.',
+        'The shop does not have this pickup point.',
+        'Call get_cart to see the pickup_points, then checkout with one of them.',
       );
     }
 
@@ -102,7 +108,7 @@ export async function getOrder(db: Pool | PoolClient, purchaseCode: string): Pro
   const order = rows.rows[0];
   if (!order) {
     await findCart(db, purchaseCode); // refuses a wrong code
-    throw new BuyerError('This cart is not checked out yet, so it has no order. Call checkout first.');
+    throw new BuyerError('This cart is not checked out yet, so it has no order.', 'Call checkout first.');
   }
 
   const items = rows.rows.map((row) => ({

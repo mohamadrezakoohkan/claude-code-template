@@ -25,7 +25,7 @@ export async function findProducts(db: Pool): Promise<Product[]> {
 export async function findProduct(db: Pool | PoolClient, productId: string): Promise<Product> {
   const products = await db.query<Product>(`SELECT ${productColumns} FROM products WHERE id = $1`, [productId]);
   if (!products.rows[0]) {
-    throw new BuyerError('No product has this product_id. Call find_products to see the product_id of every product.');
+    throw new BuyerError('The shop does not have this product.', 'Call find_products to see the product_id of every product.');
   }
   return products.rows[0];
 }
@@ -39,8 +39,8 @@ export async function refuseMissingStock(db: Pool | PoolClient, ordered: Ordered
   }
   if (problems.length > 0) {
     throw new BuyerError(
-      `Not enough in stock: ${problems.join('; ')}. Nothing was charged or taken. ` +
-        'Call set_quantity to lower the quantity (0 removes the product), then checkout and pay_order.',
+      `Not enough in stock: ${problems.join('; ')}. Nothing was charged or taken.`,
+      'Call set_quantity to lower the quantity (0 removes the product), then checkout and pay_order.',
     );
   }
 }

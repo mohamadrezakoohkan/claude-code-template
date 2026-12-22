@@ -38,16 +38,18 @@ export async function getFile(db: Pool, purchaseCode: string, productId: string)
   const item = order.items.find((item) => item.product_id === productId);
   if (!item) {
     throw new BuyerError(
-      'There is no file to get: this order holds no product with this product_id. Call get_order to see what it holds.',
+      'There is no file to get: this order does not hold this product.',
+      'Call get_order to see what it holds.',
     );
   }
   if (item.type !== 'digital') {
     throw new BuyerError(
-      `There is no file to get: "${item.product_name}" is not a digital product. Call get_order to see its next action.`,
+      `There is no file to get: "${item.product_name}" is not a digital product.`,
+      'Call get_order to see its next action.',
     );
   }
   if (order.status !== 'paid') {
-    throw new BuyerError('There is no file to get yet: this order is not paid. Call get_order to see what to do next.');
+    throw new BuyerError('There is no file to get yet: this order is not paid.', 'Call get_order to see what to do next.');
   }
   const file = await findFile(db, purchaseCode, productId);
   if (!file) throw new Error(`The digital product ${productId} has no file`);

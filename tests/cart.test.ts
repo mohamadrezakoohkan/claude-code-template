@@ -106,6 +106,7 @@ test('after a cart change, payment is refused until the buyer checks out again',
   assert.match(await shop.callAndFail('pay_order', paymentFor(firstOrder)), /cart changed.*checkout again/);
   const outdated = await shop.call<OrderResult>('get_order', { purchase_code });
   assert.equal(outdated.status, 'awaiting_payment');
+  assert.deepEqual([firstOrder.cart_has_changed, outdated.cart_has_changed], [false, true]);
   for (const text of [outdated.next_step, ...outdated.items.map((item) => item.next_action)]) {
     assert.match(text, /Call checkout again/);
   }
@@ -113,6 +114,7 @@ test('after a cart change, payment is refused until the buyer checks out again',
   const pickup_point_id = 'harbour-kiosk';
   const secondOrder = await shop.call<OrderResult>('checkout', { purchase_code, pickup_point_id });
   assert.deepEqual(quantitiesOf(secondOrder), { [ebookId]: 1, [bowlId]: 1 });
+  assert.equal(secondOrder.cart_has_changed, false);
   assert.equal(secondOrder.total_euro_cents, 490 + 6400);
   assert.equal(secondOrder.pickup_point?.pickup_point_id, pickup_point_id);
   assert.equal(await countRows(shop, 'orders'), 1);
@@ -122,6 +124,7 @@ test('after a cart change, payment is refused until the buyer checks out again',
   assert.equal(await countRows(shop, 'payments'), 0);
 
   const paidOrder = await shop.call<OrderResult>('pay_order', paymentFor(secondOrder));
+  assert.equal(paidOrder.cart_has_changed, false);
   assert.equal(paidOrder.total_euro_cents, 490 + 6400);
   assert.deepEqual([await stockOf(shop, tinId), await stockOf(shop, bowlId)], [25, 0]);
 });
@@ -244,7 +247,7 @@ test('changes, checkouts and payments in any order only ever charge what a check
         assert.deepEqual(quantitiesOf(latest), { [ebookId]: 1 });
       } else {
         // Only the change can be the reason. The checkout worked if it came after the change.
-        assert.match(payment!.refusal, /cart changed|latest checkout of this cart is number 2, not 1/);
+        assert.match(payment!.refusal, /cart changed|not the latest checkout of the cart.*checkout_number 2, not 1/);
         assert.equal(change!.refusal, undefined);
         if (checkout!.refusal) assert.match(checkout!.refusal, /no physical product/);
         assert.equal(latest.status, 'awaiting_payment');

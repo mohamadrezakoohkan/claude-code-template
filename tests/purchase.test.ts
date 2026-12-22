@@ -322,9 +322,32 @@ test('a buyer who leaves out a field reads which one, and where to find its valu
   }
 
   // Whether a pickup point is needed depends on the cart, so the shop itself asks for it.
-  assert.match(await shop.callAndFail('checkout', { purchase_code }), /needs a pickup_point_id.*get_cart/);
+  assert.match(await shop.callAndFail('checkout', { purchase_code }), /needs a pickup point.*get_cart/);
   const unknown = await shop.callAndFail('checkout', { purchase_code, pickup_point_id: 'my-home' });
   assert.match(unknown, /pickup_point_id: Give one of north-station.*get_cart/);
+});
+
+test('a refusal is two texts, any other failure is one, and none has structured content', async (t) => {
+  const shop = await openTestShop(t);
+  const fail = async (name: string, input = {}) => {
+    const { isError, content, structuredContent } = await shop.client.callTool({ name, arguments: input });
+    assert.equal(isError, true);
+    // It would not match the outputSchema of the tool. Clients that check that would lose the whole answer.
+    assert.equal(structuredContent, undefined);
+    return content.map((block) => (block.type === 'text' ? block.text : block.type));
+  };
+
+  assert.deepEqual(await fail('get_cart', { purchase_code: 'nonsense' }), [
+    'No cart or order has this purchase code.',
+    'Check the code, or call create_cart to start a new cart.',
+  ]);
+  assert.equal((await fail('get_cart')).length, 1, 'a field is missing');
+
+  t.mock.method(console, 'error', () => {});
+  await shop.db.query('ALTER TABLE products RENAME TO lost_products');
+  const fault = await fail('find_products');
+  assert.equal(fault.length, 1);
+  assert.match(fault[0]!, /^Something went wrong in the shop/);
 });
 
 test('a wrong simulate_decline charges nothing and says what to give', async (t) => {

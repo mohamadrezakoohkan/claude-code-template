@@ -47,16 +47,16 @@ export async function getParcel(db: Pool, purchaseCode: string, secondsUntilRead
 export async function collectParcel(db: Pool, purchaseCode: string, secondsUntilReady: number): Promise<void> {
   const order = await getOrder(db, purchaseCode);
   if (order.status !== 'paid') {
-    throw new BuyerError('This order is not paid, so there is no parcel yet. Call get_order to see what to do next.');
+    throw new BuyerError('This order is not paid, so there is no parcel yet.', 'Call get_order to see what to do next.');
   }
   const parcel = await getParcel(db, purchaseCode, secondsUntilReady);
   if (!parcel) {
-    throw new BuyerError('This order holds no physical product, so it has no parcel. Call get_order to see how to receive it.');
+    throw new BuyerError('This order holds no physical product, so it has no parcel.', 'Call get_order to see how to receive it.');
   }
   if (parcel.status === 'on_its_way') {
     throw new BuyerError(
-      `The parcel is still on its way. Seconds until it is ready: ${parcel.ready_in_seconds} (${labelOfMoment(parcel.ready_at)}). ` +
-        'Wait that long, then call collect_parcel again.',
+      `The parcel is still on its way. Seconds until it is ready: ${parcel.ready_in_seconds} (${labelOfMoment(parcel.ready_at)}).`,
+      'Wait that long, then call collect_parcel again.',
     );
   }
   await db.query(

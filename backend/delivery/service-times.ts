@@ -82,8 +82,8 @@ export async function refuseWrongTime(db: PoolClient, product: Product, start: D
   }
   if (problem) {
     throw new BuyerError(
-      `"${product.name}" on ${labelOf(start)} ${problem}. The cart was not changed. ` +
-        'Call find_times to see the free times, then set_time with one of them.',
+      `"${product.name}" on ${labelOf(start)} ${problem}. The cart was not changed.`,
+      'Call find_times to see the free times, then set_time with one of them.',
     );
   }
 }
@@ -102,8 +102,8 @@ export async function refuseUnavailableTimes(
   }
   if (problems.length > 0) {
     throw new BuyerError(
-      `Not available any more: ${problems.join('; ')}. Nothing was charged or taken. ` +
-        'Call find_times to see the free times and set_time to choose another one, or set_quantity with quantity 0 ' +
+      `Not available any more: ${problems.join('; ')}. Nothing was charged or taken.`,
+      'Call find_times to see the free times and set_time to choose another one, or set_quantity with quantity 0 ' +
         'to remove the service. Then checkout and pay_order.',
     );
   }
@@ -147,7 +147,8 @@ async function problemWithTime(
 function refuseOtherProducts(product: Product): void {
   if (product.type !== 'service') {
     throw new BuyerError(
-      `"${product.name}" is not a service, so it has no times. Call set_quantity to put it in the cart.`,
+      `"${product.name}" is not a service, so it has no times.`,
+      'Call set_quantity to put it in the cart.',
     );
   }
 }

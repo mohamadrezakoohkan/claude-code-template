@@ -59,6 +59,7 @@ tests/          full purchases, from find to receive
 
 - **Before anything else after a restart:** `colima start` starts Docker, which runs the database container.
 - **Run:** `npm run dev` starts the database container and the backend.
+- **Shop page:** `npm run page` shows the page in a normal browser, while `npm run dev` runs. It also lists how to see each failure.
 - **Test:** `npm test` runs the full purchase tests. It needs Docker too, and never touches the development data.
 - **Typecheck:** `npm run typecheck` checks the types.
 

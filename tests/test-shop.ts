@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import type { TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { type CallToolResult, Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import type { Pool } from 'pg';
 import { startConnector } from '../backend/connector/http.ts';
 import { connectToDatabase, localDatabase } from '../database/connection.ts';
@@ -54,6 +54,7 @@ export type OrderResult = {
   purchase_code: string;
   checkout_number: number;
   status: 'awaiting_payment' | 'paid';
+  cart_has_changed: boolean;
   items: (Item & { status: string; next_action: string })[];
   total_euro_cents: number;
   pickup_point: PickupPoint | null;
@@ -125,10 +126,7 @@ export async function openTestShop(t: TestContext, options: ShopOptions = {}): P
   async function attempt<Result>(tool: string, args: Record<string, unknown> = {}): Promise<Attempt<Result>> {
     const answer = await client.callTool({ name: tool, arguments: args });
     if (!answer.isError) return { result: answer.structuredContent as Result };
-    assert.equal(answer.structuredContent, undefined);
-    const [message] = answer.content;
-    assert.equal(message?.type, 'text');
-    return { refusal: message.text };
+    return { refusal: readFailure(answer) };
   }
 
   return {
@@ -147,6 +145,17 @@ export async function openTestShop(t: TestContext, options: ShopOptions = {}): P
       return refusal;
     },
   };
+}
+
+/**
+ * Returns everything a failed call says. A refusal has two texts: what happened, in words for a person, and the next
+ * step for an agent. Every failure in every test is checked here.
+ */
+function readFailure({ content, structuredContent }: CallToolResult): string {
+  assert.equal(structuredContent, undefined, 'it would not match the outputSchema, and then some clients lose the whole answer');
+  const texts = content.map((block) => (block.type === 'text' ? block.text : assert.fail('a failure is only text')));
+  if (texts.length === 2) assert.doesNotMatch(texts[0]!, /[a-z]_[a-z]|\bcall\b/i, 'a person reads this, so it names no tool or field');
+  return texts.join(' ');
 }
 
 /** What to buy, as { product_id: quantity }. For a service, as { product_id: start of its time }. */

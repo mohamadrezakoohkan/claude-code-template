@@ -1,0 +1,1643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mending shop</title>
+<meta name="claude:search" content="The page of the online shop, a small shop about mending. Here a buyer finds an e-book, sewing and repaired things and booked lessons or repairs, puts any mix in a cart, pays a simulated payment, and receives everything in the page. It is light and quiet, with indigo drawings of the products. Also known as: online shop, mending shop, shop page.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  This page holds no shop rules. It shows what the shop answers, and calls the tools of the shop for everything
+  else. Prices, totals, stock, times, refusals and notices all come from backend/connector/.
+  How it looks and behaves is described in DESIGN.md, beside this file.
+-->
+<style>
+  /* The foundations of DESIGN.md, with the same names. Everything below uses only these. */
+  :root {
+    color-scheme: light dark;
+
+    --page: light-dark(#FAF9F5, #141413);
+    --surface: light-dark(#FFFFFF, #30302E);
+    --soft-surface: light-dark(#F5F4ED, #262624);
+    --text: light-dark(#141413, #FAF9F5);
+    --quiet-text: light-dark(#3D3D3A, #C2C0B6);
+    --border: light-dark(rgb(31 30 29 / 15%), rgb(222 220 209 / 15%));
+    --strong-border: light-dark(rgb(31 30 29 / 55%), rgb(222 220 209 / 55%));
+    --main-action: light-dark(#141413, #FAF9F5);
+    --main-action-text: light-dark(#FFFFFF, #141413);
+    --indigo: light-dark(#2F4B8F, #A9BBEE);
+    --problem-surface: light-dark(#F7ECEC, #602A28);
+    --problem-text: light-dark(#7F2C28, #EE8884);
+    --attention-surface: light-dark(#F6EEDF, #483A0F);
+    --attention-text: light-dark(#5A4815, #D1A041);
+    --done-surface: light-dark(#E9F1DC, #1B4614);
+    --done-text: light-dark(#265B19, #7AB948);
+
+    --title: 600 28px/1.1 system-ui, sans-serif;
+    --heading: 600 20px/1.25 system-ui, sans-serif;
+    --body: 400 16px/1.4 system-ui, sans-serif;
+    --emphasized: 600 16px/1.4 system-ui, sans-serif;
+    --caption: 400 14px/1.4 system-ui, sans-serif;
+    --code: 400 14px/1.4 ui-monospace, monospace;
+
+    --space-4: 4px;
+    --space-8: 8px;
+    --space-16: 16px;
+    --space-24: 24px;
+    --space-40: 40px;
+    --width: 1080px;
+    --control-corner: 8px;
+    --card-corner: 12px;
+    --touch: 44px;
+
+    --drawing-indigo: light-dark(#2F4B8F, #5B78C2);
+    --drawing-white: #FFFFFF;
+    --drawing-gold: #D79B22;
+  }
+  :root[data-theme='light'] { color-scheme: light; }
+  :root[data-theme='dark'] { color-scheme: dark; }
+
+  * { box-sizing: border-box; min-width: 0; }
+  html { scroll-padding-block: var(--space-16) 96px; } /* the cart bar never covers what has the focus */
+  body { margin: 0; background: var(--page); color: var(--text); font: var(--body); }
+  h1, h2, h3, p, ul, ol, fieldset, legend { margin: 0; padding: 0; }
+  ul { list-style: none; }
+  fieldset { border: 0; }
+  h1, h2, h3 { text-wrap: balance; }
+  h1 { font: var(--title); }
+  h2, .heading { font: var(--heading); }
+  h3, .small-heading { font: var(--emphasized); }
+  strong { font-weight: 600; }
+  /* Under 70 characters in a line: 1ch is the width of a 0, and most letters are narrower. */
+  p, li, h1, h2, h3, .message > span { max-width: 48ch; overflow-wrap: break-word; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+  [tabindex='-1']:focus { outline: none; } /* only read aloud, never pressed */
+
+  .for-screen-readers { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .width { max-width: calc(var(--width) + 2 * var(--space-16)); margin: 0 auto; padding-inline: var(--space-16); }
+  .quiet { color: var(--quiet-text); }
+  .caption { font: var(--caption); color: var(--quiet-text); }
+  .figures { font-variant-numeric: tabular-nums; }
+  .close-together { display: grid; gap: var(--space-4); align-content: start; }
+  .together { display: grid; gap: var(--space-8); align-content: start; justify-items: start; }
+  .apart { display: grid; gap: var(--space-24); align-content: start; }
+  .row { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-16); align-items: center; }
+  .at-both-ends { width: 100%; justify-content: space-between; }
+
+  /* Actions */
+  button {
+    min-width: var(--touch); min-height: var(--touch); padding: var(--space-8) var(--space-16);
+    border: 1px solid var(--strong-border); border-radius: var(--control-corner);
+    background: var(--surface); color: var(--text); font: var(--emphasized); font-variant-numeric: tabular-nums; cursor: pointer;
+  }
+  button.main { background: var(--main-action); border-color: var(--main-action); color: var(--main-action-text); }
+  button.quiet-button {
+    padding-inline: var(--space-8); margin-inline: calc(-1 * var(--space-8)); border-color: transparent;
+    background: none; color: var(--indigo); text-align: left; text-decoration: underline; text-underline-offset: 4px;
+  }
+  /* A button is always wide enough for what it says while it is busy, and for what it says otherwise. */
+  button::after { content: attr(data-other-text); display: block; height: 0; overflow: hidden; visibility: hidden; }
+  /* Only a wait that takes a while is worth showing on the buttons that cannot be pressed. */
+  button[aria-disabled]:not([aria-busy]) { opacity: 0.5; cursor: default; transition: opacity 0s 300ms; }
+  button[aria-busy] { cursor: progress; }
+
+  /* Choices and fields */
+  .field { display: grid; gap: var(--space-4); }
+  .field:has([type='text']) { flex: 1 1 300px; }
+  .field label, legend { font: var(--emphasized); }
+  .field input {
+    width: 100%; min-height: var(--touch); padding: var(--space-8) var(--space-16);
+    border: 1px solid var(--strong-border); border-radius: var(--control-corner);
+    background: var(--surface); color: var(--text); font: var(--body);
+  }
+  .field input[type='number'] { width: 96px; font-variant-numeric: tabular-nums; }
+  .field input[aria-invalid] { border-color: var(--problem-text); }
+  .field-and-button { width: 100%; display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-8); }
+  .options { display: grid; gap: var(--space-8); margin-top: var(--space-8); }
+  .option {
+    display: flex; gap: var(--space-8); min-height: var(--touch); padding: var(--space-8) var(--space-16);
+    border: 1px solid var(--strong-border); border-radius: var(--control-corner); cursor: pointer;
+  }
+  .option input { flex: none; width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--indigo); }
+  .option input:focus-visible { outline: none; }
+  .option:has(:focus-visible) { outline: 2px solid var(--indigo); outline-offset: 2px; }
+  .option:has(:checked) { border-color: var(--indigo); }
+  /* A time with its mark needs 136px. As many stand in a row as fit. */
+  .times { display: grid; width: 100%; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: var(--space-8); }
+  .times button { display: flex; justify-content: center; align-items: center; gap: var(--space-4); padding-inline: var(--space-4); white-space: nowrap; font: var(--body); font-variant-numeric: tabular-nums; }
+  .times button::after { display: none; } /* the times are the widest */
+  .times button[aria-pressed='true'] { border-color: var(--indigo); color: var(--indigo); font-weight: 600; }
+
+  /* Content */
+  .card { padding: var(--space-24); background: var(--surface); border: 1px solid var(--border); border-radius: var(--card-corner); }
+  .drawing { display: block; background: var(--soft-surface); }
+  .products { display: grid; gap: var(--space-24); }
+  .product { display: grid; grid-template-rows: auto 1fr; padding: 0; overflow: hidden; max-width: none; }
+  .product > .drawing { width: 100%; height: 200px; padding: var(--space-8); }
+  /* The description takes the space that is left, so the actions in a row of products stand level. */
+  .product-text { display: grid; grid-template-rows: auto 1fr auto; gap: var(--space-16); padding: var(--space-24); }
+  .name-and-price { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-16); }
+  .name-and-price > :last-child { flex: none; }
+  .items > li { max-width: none; padding-block: var(--space-24); border-top: 1px solid var(--border); }
+  .items > li:first-child { padding-top: 0; border-top: 0; }
+  .items > li:last-child { padding-bottom: 0; }
+  .item { display: grid; grid-template-columns: 72px 1fr; gap: var(--space-16); align-items: start; }
+  .item > .drawing { width: 72px; height: 72px; padding: var(--space-4); border-radius: var(--control-corner); }
+  .status { display: inline-block; padding: var(--space-4) var(--space-8); border-radius: var(--control-corner); font: var(--caption); font-weight: 600; }
+  .status.plain { background: var(--soft-surface); color: var(--quiet-text); }
+  .attention { background: var(--attention-surface); color: var(--attention-text); }
+  .done { background: var(--done-surface); color: var(--done-text); }
+  .problem { background: var(--problem-surface); color: var(--problem-text); }
+  .notices { display: grid; gap: var(--space-4); padding-left: var(--space-16); list-style: disc; }
+  .file { display: grid; gap: var(--space-16); margin-top: var(--space-24); padding-top: var(--space-24); border-top: 1px solid var(--border); }
+  code { font: var(--code); overflow-wrap: anywhere; user-select: all; }
+  #code-panel > div {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-8) var(--space-24);
+    margin-top: var(--space-16); padding: var(--space-16); background: var(--soft-surface);
+    border: 1px solid var(--border); border-radius: var(--card-corner);
+  }
+
+  /* Feedback */
+  .message { display: flex; gap: var(--space-8); width: 100%; padding: var(--space-8) var(--space-16); border-radius: var(--control-corner); }
+  .message > span { overflow-wrap: anywhere; }
+  .icon { flex: none; width: 20px; height: 20px; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .steps { display: grid; gap: var(--space-8); padding-left: var(--space-24); }
+  .grey-shape { background: var(--soft-surface); border-radius: var(--control-corner); }
+  .grey-shape.line { height: 16px; }
+
+  /* The page */
+  header { background: var(--surface); border-bottom: 1px solid var(--border); }
+  header .width { display: flex; justify-content: space-between; align-items: center; gap: var(--space-16); min-height: 56px; }
+  header p { font: var(--emphasized); }
+  nav { display: flex; gap: var(--space-24); }
+  nav button[aria-current] { color: var(--text); text-decoration: none; }
+  main { padding-block: var(--space-24) var(--space-40); }
+  main > * + * { margin-top: var(--space-24); }
+  .narrow { max-width: 640px; }
+  .with-summary { display: grid; gap: var(--space-24); align-items: start; }
+  #cart-bar { position: sticky; bottom: 0; background: var(--surface); border-top: 1px solid var(--border); }
+  #cart-bar .width { display: flex; justify-content: space-between; align-items: center; gap: var(--space-16); padding-block: var(--space-8); }
+
+  @media (min-width: 720px) {
+    .products { grid-template-columns: repeat(2, 1fr); }
+    .with-summary { grid-template-columns: 3fr 2fr; }
+    .day { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-24); }
+  }
+  @media (min-width: 1000px) {
+    .products { grid-template-columns: repeat(3, 1fr); }
+  }
+  @media (max-width: 719px) {
+    .card, .product-text { padding: var(--space-16); }
+    .product { padding: 0; }
+    .day { display: grid; gap: var(--space-8); }
+  }
+
+  /* The colours of the drawings. A drawing holds indigo, white and at most one other colour. */
+  .indigo { fill: var(--drawing-indigo); }
+  .white { fill: var(--drawing-white); }
+  .gold { fill: var(--drawing-gold); }
+  .stitched { fill: url(#stitches); }
+  .indigo-line, .white-line, .gold-line { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .indigo-line { stroke: var(--drawing-indigo); }
+  .white-line { stroke: var(--drawing-white); }
+  .gold-line { stroke: var(--drawing-gold); }
+  .white.edged { stroke: var(--drawing-indigo); stroke-width: 3; stroke-linejoin: round; }
+</style>
+</head>
+<body>
+
+<!-- The drawings. A product shows the one named drawing-(its product_id), or else the plain one of its type. -->
+<svg class="for-screen-readers" aria-hidden="true">
+  <defs>
+    <!-- Seven treasures, a sashiko pattern: circles that overlap by a quarter. -->
+    <pattern id="stitches" width="24" height="24" patternUnits="userSpaceOnUse">
+      <g fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="3.4 2.88">
+        <circle cx="12" cy="12" r="12"/><circle r="12"/><circle cx="24" r="12"/><circle cy="24" r="12"/><circle cx="24" cy="24" r="12"/>
+      </g>
+    </pattern>
+
+    <symbol id="drawing-the-mending-hour" viewBox="0 0 240 200">
+      <g transform="rotate(-6 120 100)">
+        <path class="white edged" d="M76 28h100v152H76z"/>
+        <path class="indigo" d="M66 20h100v152H66z"/>
+        <path class="stitched" d="M82 20h84v152H82z"/>
+        <path class="white-line" d="M82 21v150" stroke-dasharray="7 7"/>
+        <path class="white" d="M98 46h52v60H98z"/>
+        <path class="gold-line" d="M108 62h32 M108 76h32 M108 90h18" stroke-dasharray="7 7"/>
+      </g>
+    </symbol>
+
+    <symbol id="drawing-sewing-tin" viewBox="0 0 240 200">
+      <rect class="indigo" x="44" y="18" width="136" height="80" rx="8"/>
+      <rect class="white" x="54" y="28" width="116" height="66" rx="4"/>
+      <path class="indigo-line" d="M68 38v22 M82 38v22 M96 38v22 M110 38v22 M124 38v22 M138 38v22 M152 38v22"/>
+      <path class="gold" d="M58 74h20v34H58z M106 74h20v34h-20z M150 74h20v34h-20z"/>
+      <path class="indigo" d="M82 74h20v34H82z M130 74h16v34h-16z"/>
+      <rect class="indigo" x="44" y="104" width="136" height="76" rx="8"/>
+      <rect class="stitched" x="44" y="116" width="136" height="60"/>
+      <path class="white-line" d="M46 107h132"/>
+      <circle class="white edged" cx="204" cy="164" r="17"/>
+      <g class="indigo"><circle cx="199" cy="159" r="2.500"/><circle cx="209" cy="159" r="2.500"/><circle cx="199" cy="169" r="2.500"/><circle cx="209" cy="169" r="2.500"/></g>
+      <circle class="gold" cx="207" cy="129" r="11"/>
+      <g class="white"><circle cx="203.500" cy="129" r="2"/><circle cx="210.500" cy="129" r="2"/></g>
+    </symbol>
+
+    <symbol id="drawing-repaired-stoneware-bowl" viewBox="0 0 240 200">
+      <path class="indigo" d="M92 160h56l5 18H87z"/>
+      <path class="white edged" d="M24 62c2 62 42 102 78 104h36c36-2 76-42 78-104z"/>
+      <path class="indigo" d="M31 104c15 38 43 60 71 62h36c28-2 56-24 71-62z"/>
+      <path class="stitched" d="M31 104c15 38 43 60 71 62h36c28-2 56-24 71-62z"/>
+      <ellipse class="white edged" cx="120" cy="62" rx="96" ry="22"/>
+      <ellipse class="indigo" cx="120" cy="64" rx="84" ry="15"/>
+      <path class="gold-line" style="stroke-width: 6" d="M146 83l-14 22 13 18-23 20 6 23 M132 105l-28-10 M145 123l28 8"/>
+    </symbol>
+
+    <symbol id="drawing-mending-lesson" viewBox="0 0 240 200">
+      <path class="white edged" d="M88 14h58v84c0 12 8 18 20 23l34 15c30 13 26 48-6 48h-58c-30 0-48-18-48-48z"/>
+      <path class="indigo" d="M88 14h58v26H88z"/>
+      <path class="stitched" d="M88 14h58v26H88z"/>
+      <path class="indigo" d="M182 128l18 8c30 13 26 48-6 48h-10c12-16 12-36-2-56z"/>
+      <path class="indigo-line" d="M100 106v52 M110 106v52 M120 106v52 M130 106v52 M140 106v52"/>
+      <path class="gold-line" d="M95 112h50 M95 132h50 M95 152h50" stroke-dasharray="7 13"/>
+      <path class="gold-line" d="M105 122h40 M105 142h40" stroke-dasharray="7 13"/>
+      <path class="gold-line" d="M95 152c-24 8-46-4-40-26s-10-28-14-40"/>
+      <path class="indigo-line" style="stroke-width: 5" d="M41 86L28 44"/>
+    </symbol>
+
+    <symbol id="drawing-repair-while-you-wait" viewBox="0 0 240 200">
+      <path class="indigo" d="M76 18L16 36v58h36v88h104V94h36V36l-60-18z"/>
+      <path class="white" d="M76 18l28 54 28-54h-14l-14 28-14-28z"/>
+      <path class="white-line" d="M104 72v110"/>
+      <path class="white-line" d="M18 84h32 M158 84h32 M54 172h48 M106 172h48" stroke-dasharray="7 7"/>
+      <path class="white" d="M112 100h36v38h-36z"/>
+      <path class="gold-line" d="M108 108h44 M108 119h44 M108 130h44" stroke-dasharray="7 7"/>
+      <path class="white edged" d="M184 146h42l-5 32c-1 4-3 5-7 5h-18c-4 0-6-1-7-5z"/>
+      <path class="gold-line" d="M190 151h30"/>
+      <path class="indigo-line" d="M198 134c-5-6 5-10 0-17 M212 134c-5-6 5-10 0-17"/>
+    </symbol>
+
+    <!-- For products that have no drawing of their own. -->
+    <symbol id="drawing-of-digital" viewBox="0 0 240 200">
+      <path class="white edged" d="M70 18h70l32 32v132H70z"/><path class="indigo" d="M140 18v32h32z"/>
+      <path class="indigo-line" d="M88 80h66 M88 102h66 M88 124h66 M88 146h38" stroke-dasharray="7 7"/>
+    </symbol>
+    <symbol id="drawing-of-physical" viewBox="0 0 240 200">
+      <path class="indigo" d="M48 66h144v116H48z"/><path class="stitched" d="M48 90h144v92H48z"/>
+      <path class="white edged" d="M40 58h160v28H40z"/>
+      <path class="white" d="M110 86h20v96h-20z"/>
+      <path class="indigo-line" d="M120 58c-8-30-46-30-40-12 3 10 26 12 40 12s37-2 40-12c6-18-32-18-40 12z"/>
+    </symbol>
+    <symbol id="drawing-of-service" viewBox="0 0 240 200">
+      <circle class="white edged" cx="120" cy="100" r="80"/>
+      <path class="indigo-line" d="M120 32v10 M120 158v10 M52 100h10 M178 100h10"/>
+      <path class="indigo-line" style="stroke-width: 6" d="M120 100V58 M120 100l28 18"/>
+    </symbol>
+    <symbol id="drawing-of-anything" viewBox="0 0 240 200">
+      <path class="indigo" d="M74 18h92v22H74z M74 160h92v22H74z"/><path class="white edged" d="M86 40h68v120H86z"/>
+      <path class="indigo-line" d="M88 60h64 M88 80h64 M88 100h64 M88 120h64 M88 140h64"/>
+    </symbol>
+  </defs>
+</svg>
+
+<header>
+  <div class="width">
+    <p>Mending shop</p>
+    <nav id="navigation" aria-label="Shop"></nav>
+  </div>
+</header>
+<section id="code-panel" class="width" aria-label="Your purchase code" hidden></section>
+<main id="main" class="width"></main>
+<section id="cart-bar" aria-label="Your cart" hidden></section>
+<div id="announcements" class="for-screen-readers" aria-live="polite"></div>
+
+<script>
+'use strict';
+
+// The name of the shop in the Claude app, where it is a local server.
+const server = 'host:online-shop';
+
+/** Everything the page knows. Only the shop decides what is in products, times and the purchase. */
+const state = {
+  view: 'waiting', // or products, times, cart, payment, receive
+  purchase: emptyPurchase(),
+  previousCode: null, // of the purchase that was open before this one, so that it is not lost by accident
+  products: [],
+  times: null,
+  viewBeforeTimes: null,
+  typed: {}, // what the buyer typed in each field, until the shop has it
+  busyButton: null,
+  copiedButton: null,
+  message: null, // { place, text, kind }: shown next to what caused it. The kind is problem or attention
+  problem: null, // why the shop cannot be reached
+  isSlow: false,
+  focusNext: [], // where the focus goes when the button that has it disappears: the first of these ids that exists
+};
+
+/**
+ * One cart and its order. Another purchase is another object. So an answer that arrives late ends up in the
+ * purchase it was meant for, and never on the screen of the next one.
+ */
+function emptyPurchase() {
+  return {
+    code: null,
+    isStarted: false, // true once something was in the cart. Until then its code is worth nothing, and not shown
+    cart: null, // null once the order is paid
+    order: null, // null until the cart is checked out, and again after the cart changes
+    pickupPointId: null,
+    files: {}, // the files that are open to read, by product_id
+    parcelReadyAt: null, // on the clock of this device
+  };
+}
+
+let mcp = null; // what calls the shop, once the Claude app has given it
+
+// ---------------------------------------------------------------- Calling the shop
+
+async function call(tool, input) {
+  // Never from the cache of the Claude app: stock, times and orders must be as they are now.
+  const result = await mcp.callTool(server, tool, input, { cache: false });
+  return result.payload;
+}
+
+/** Asks the shop something. When the Claude app says that trying again may help, it tries once more. */
+async function read(tool, input = {}) {
+  try {
+    return await call(tool, input);
+  } catch (error) {
+    if (!error.retryable) throw error;
+    await new Promise((resolve) => setTimeout(resolve, error.retryAfterMs ?? 500 + Math.random() * 1000));
+    return call(tool, input);
+  }
+}
+
+/** Changes something in the shop. Never repeated by itself: a call that failed may still have worked. */
+async function change(tool, input = {}) {
+  try {
+    return await call(tool, input);
+  } catch (error) {
+    throw { code: error.code, message: error.message, result: error.result, isChange: true };
+  }
+}
+
+/**
+ * Why the shop refuses, in words for a person. A refusal is two texts: this one, and the next step for an agent.
+ * Anything else is no refusal: something is broken.
+ */
+function refusalIn(error) {
+  const texts = error.result?.content;
+  return error.code === 'tool_error' && texts?.length === 2 ? texts[0].text : undefined;
+}
+
+const notHere = { title: 'The shop cannot be reached from here', text: 'This page cannot use the shop in this place.', closesShop: true, showsSteps: true };
+const notConnected = { title: 'The shop is not connected', text: 'The Claude app cannot find the shop on this computer.', closesShop: true, showsSteps: true };
+const notAllowed = { title: 'The shop needs your permission', text: 'Claude asks you before this page may use the shop, and this time it was not allowed. Nothing was changed. Press the button again to be asked again.' };
+const wrongQuestion = { title: 'This page made a mistake', text: 'This page asked the shop in a wrong way. Nothing was changed.' };
+
+/**
+ * What each error code of the Claude app means for the buyer. After closesShop nothing on the page works until
+ * the shop is back. After isUnclear nobody knows whether a change happened. An unknown code counts as upstream_error.
+ */
+const explanations = {
+  no_capability: notHere,
+  not_granted: notHere,
+  capability_disabled: notHere,
+  capability_removed: notHere,
+  held_export: notHere,
+  server_not_connected: notConnected,
+  server_not_found: notConnected,
+  selection_required: { title: 'Which shop?', text: 'The Claude app knows more than one server with the name of this shop. Choose one there, then try again.', closesShop: true },
+  needs_reauth: { title: 'The shop needs you to connect again', text: 'Connect the shop again in the settings of the Claude app, then try again.', closesShop: true },
+  not_in_manifest: { title: 'This page may not use the shop', text: 'The shop is turned off for this page. You can allow it in the Claude app, then try again.', closesShop: true },
+  user_changed: { title: 'Someone else signed in', text: 'Reload this page to continue.', closesShop: true, isFinal: true },
+  approval_required: notAllowed,
+  consent_required: notAllowed,
+  cancelled: notAllowed,
+  blocked_by_policy: { title: 'This is not available', text: 'This part of the shop is not available to you in the Claude app. Nothing was changed.' },
+  rate_limited: { title: 'The shop needs a moment', text: 'The Claude app asks this page to slow down. Nothing was changed. Wait a few seconds, then try again.' },
+  bad_request: wrongQuestion,
+  transform_error: wrongQuestion,
+  self_only: wrongQuestion,
+  tool_error: { title: 'The shop has a problem', text: 'Something went wrong in the shop. Wait a moment, then try again.', isUnclear: true },
+  response_too_large: { title: 'The answer did not fit', text: 'The answer of the shop was too large for this page.', isUnclear: true },
+  server_unavailable: { title: 'The shop does not answer', text: 'The shop did not answer. Wait a moment, then try again.', isUnclear: true },
+  upstream_error: { title: 'The shop does not answer', text: 'Something went wrong on the way to the shop. Wait a moment, then try again.', isUnclear: true },
+};
+
+function explain(error) {
+  const refusal = refusalIn(error);
+  if (refusal !== undefined) return { title: 'The shop refused this', text: refusal };
+  const explanation = explanations[error.code] ?? explanations.upstream_error;
+  // The Claude app writes the message of this one for the buyer.
+  return error.code === 'held_export' && error.message ? { ...explanation, text: error.message } : explanation;
+}
+
+/**
+ * Does the work of one button. Every other button waits until it is done. What goes wrong is shown at the given
+ * place, which is normally the button itself, unless the error names another place. The work may return a note,
+ * { place, text }, to show when it is done.
+ */
+async function run(buttonId, work, place = buttonId) {
+  Object.assign(state, { busyButton: buttonId, focusNext: [] });
+  render();
+  const slowTimer = setTimeout(() => {
+    say(place, 'Still waiting for the shop. The Claude app may be asking you to allow this.', 'attention');
+    render();
+  }, 5000);
+  let failure = null;
+  let note = null;
+  try {
+    note = await work();
+  } catch (error) {
+    failure = error;
+  }
+  clearTimeout(slowTimer);
+  if (state.message) {
+    // The page is not waiting any more. But what the work has announced since then stays.
+    if (announced() === state.message.text) announce('');
+    state.message = null;
+  }
+  if (note) say(note.place, note.text, 'attention');
+  if (failure) await showFailure(failure, failure.place ?? place);
+  else if (!state.problem?.isFinal) state.problem = null; // the shop answers, so it can be reached
+  state.busyButton = null;
+  render();
+}
+
+async function showFailure(error, place) {
+  if (error instanceof Error) console.error(error); // a mistake in this page
+  const explanation = explain(error);
+  if (explanation.closesShop) return showProblem(error);
+  say(place, explanation.text, 'problem');
+  if (!error.isChange) return;
+
+  // The page showed something else than what the shop has, or the answer got lost. So look again.
+  try {
+    await readAgain();
+  } catch (laterError) {
+    return showProblem(laterError);
+  }
+  if (explanation.isUnclear) {
+    say(place, 'Something went wrong on the way, so this page looked again. This is how it is now, so you can go on from here.', 'attention');
+  }
+}
+
+/** Says that the shop cannot be reached. What was already on screen stays, unless it belongs to someone else. */
+function showProblem(error) {
+  state.message = null;
+  state.problem = explain(error);
+  if (state.problem.isFinal) {
+    Object.assign(state, { view: 'waiting', purchase: emptyPurchase(), previousCode: null, times: null, typed: {} });
+    saveCodes();
+  }
+  announce(`${state.problem.title}. ${state.problem.text}`);
+}
+
+/** Reads what is on screen again. When the purchase does not fit there any more, it shows where it does. */
+async function readAgain() {
+  const { purchase } = state;
+  if (state.view === 'times') {
+    try {
+      state.times = await read('find_times', { product_id: state.times.product_id });
+    } catch (error) {
+      if (refusalIn(error) === undefined) throw error;
+      state.view = 'products'; // the shop does not offer this service any more
+    }
+  }
+  if (state.view === 'waiting' || state.view === 'products') state.products = (await read('find_products')).products;
+  if (purchase.code) takePurchase(purchase, await readPurchase(purchase.code));
+  if (state.purchase !== purchase) return;
+  state.problem = null;
+  if (!fits(state.view)) state.view = landingView();
+}
+
+// ---------------------------------------------------------------- The purchase
+
+/** Reads the order and, unless it is paid, the cart. Only a cart that is checked out has an order. */
+async function readPurchase(code) {
+  let order = null;
+  try {
+    order = await read('get_order', { purchase_code: code });
+  } catch (error) {
+    // There is no order yet, the code is wrong, or something is broken. The cart tells which.
+    if (error.code !== 'tool_error') throw error;
+  }
+  if (order?.status === 'paid') return { cart: null, order };
+  try {
+    return { cart: await read('get_cart', { purchase_code: code }), order };
+  } catch (error) {
+    if (refusalIn(error) === undefined) throw error;
+    // The order was paid a moment ago, or the code is wrong. Now the order tells which.
+    return { cart: null, order: await read('get_order', { purchase_code: code }) };
+  }
+}
+
+function takePurchase(purchase, { cart, order }) {
+  if (cart) takeCart(purchase, cart);
+  takeOrder(purchase, order);
+}
+
+function takeOrder(purchase, order) {
+  purchase.order = order;
+  purchase.isStarted ||= order !== null;
+  // The point of the last checkout is only a start: what the buyer chose on this page since then stays.
+  purchase.pickupPointId ??= order?.pickup_point?.pickup_point_id ?? null;
+  if (order?.status === 'paid') purchase.cart = null;
+  const seconds = order?.parcel?.ready_in_seconds ?? 0;
+  purchase.parcelReadyAt = seconds > 0 ? Date.now() + seconds * 1000 : null;
+}
+
+/** A change of the cart makes its order out of date, so the buyer checks out again. */
+function takeCart(purchase, cart) {
+  purchase.cart = cart;
+  purchase.order = null;
+  purchase.isStarted ||= cart.items.length > 0;
+  saveCodes();
+}
+
+/** Whether the purchase, as it is now, can be shown in this view. */
+function fits(view) {
+  const { cart, order } = state.purchase;
+  if (order?.status === 'paid') return view === 'receive';
+  if (view === 'payment') return order !== null && !order.cart_has_changed;
+  if (view === 'cart') return cart !== null;
+  if (view === 'times') return state.times !== null;
+  return view === 'products';
+}
+
+/** Where a buyer who comes back continues. */
+function landingView() {
+  const { cart, order } = state.purchase;
+  if (fits('receive')) return 'receive';
+  if (fits('payment')) return 'payment';
+  return cart?.items.length > 0 || order ? 'cart' : 'products';
+}
+
+/** The code to show and to keep. */
+function codeOf(purchase) {
+  return purchase.isStarted ? purchase.code : null;
+}
+
+/** Remembers the codes on this device. That is only a convenience, and not every browser allows it. */
+function saveCodes() {
+  try {
+    localStorage.setItem('purchase', JSON.stringify({ code: codeOf(state.purchase), previousCode: state.previousCode }));
+  } catch {
+    // The buyer has the code: the page asks to save it.
+  }
+}
+
+function recallCodes() {
+  try {
+    return JSON.parse(localStorage.getItem('purchase')) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** Makes the cart when the buyer first puts something in it. */
+async function needCart(purchase) {
+  if (purchase.code) return;
+  const cart = await change('create_cart');
+  purchase.code = cart.purchase_code;
+  takeCart(purchase, cart);
+}
+
+function itemInCart(productId) {
+  return state.purchase.cart?.items.find((item) => item.product_id === productId);
+}
+
+async function setQuantity(productId, quantity) {
+  const { purchase, typed } = state;
+  await needCart(purchase);
+  takeCart(purchase, await change('set_quantity', { purchase_code: purchase.code, product_id: productId, quantity }));
+  // The shop has it now. But keep what the buyer typed while the shop was answering.
+  if (quantity === 0 || Number(typed[quantityField(productId)]) === quantity) delete typed[quantityField(productId)];
+  state.focusNext = quantity === 0 ? [`set-${productId}`, `times-${productId}`] : [`in-cart-${productId}`];
+  const item = itemInCart(productId);
+  announce(item ? `${item.product_name} is in the cart.` : 'It is not in the cart any more.');
+}
+
+async function showTimes(productId) {
+  state.times = await read('find_times', { product_id: productId });
+  state.viewBeforeTimes = state.view;
+  state.view = 'times';
+}
+
+async function setTime(time) {
+  const { purchase, times } = state;
+  await needCart(purchase);
+  takeCart(purchase, await change('set_time', { purchase_code: purchase.code, product_id: times.product_id, start: time.start }));
+  announce(`${times.product_name} is in the cart: ${time.label}`);
+  state.view = state.viewBeforeTimes;
+}
+
+function quantityField(productId) {
+  return `quantity-${productId}`;
+}
+
+/** The whole number in the quantity field of a product. Without one, it says so below the field. */
+function typedQuantity(productId) {
+  const field = quantityField(productId);
+  const typed = document.getElementById(field).value; // empty when it is no number at all
+  const lowest = itemInCart(productId) ? 0 : 1;
+  if (typed !== '' && Number.isInteger(Number(typed)) && Number(typed) >= lowest) return Number(typed);
+  say(field, lowest === 0 ? 'Type a whole number, or 0 to remove it.' : 'Type a whole number, 1 or more.', 'problem');
+  render();
+  return null;
+}
+
+function pressSetQuantity(productId) {
+  const quantity = typedQuantity(productId);
+  if (quantity !== null) run(`set-${productId}`, () => setQuantity(productId, quantity), quantityField(productId));
+}
+
+function pressCheckOut() {
+  const { purchase, typed } = state;
+  // A buyer may type another number and go straight to the checkout. The new total comes first.
+  const isChanged = ({ product_id, quantity }) => Number(typed[quantityField(product_id)] ?? quantity) !== quantity;
+  const changes = []; // as they are now: the buyer may go on typing while the shop answers
+  for (const { product_id } of purchase.cart.items.filter(isChanged)) {
+    const quantity = typedQuantity(product_id);
+    if (quantity === null) return;
+    changes.push({ product_id, quantity });
+  }
+  if (changes.length > 0) {
+    return run('checkout', async () => {
+      for (const { product_id, quantity } of changes) {
+        try {
+          await setQuantity(product_id, quantity);
+        } catch (error) {
+          error.place = quantityField(product_id);
+          throw error;
+        }
+      }
+      if (purchase.cart.items.length === 0) return null; // there is nothing left to check out
+      return { place: 'checkout', text: 'You changed how many you want, so the total is new. Check it, then check out.' };
+    });
+  }
+  if (purchase.cart.pickup_points.length > 0 && purchase.pickupPointId === null) {
+    say('pickup-point', 'Choose where you want to collect your parcel.', 'problem');
+    return render();
+  }
+  run('checkout', checkOut);
+}
+
+function choosePickupPoint(pointId) {
+  state.purchase.pickupPointId = pointId;
+  clearMessage();
+  render();
+}
+
+async function checkOut() {
+  const { purchase } = state;
+  const needsPickupPoint = purchase.cart.pickup_points.length > 0;
+  takeOrder(
+    purchase,
+    needsPickupPoint
+      ? await change('checkout', { purchase_code: purchase.code, pickup_point_id: purchase.pickupPointId })
+      : await change('checkout', { purchase_code: purchase.code }),
+  );
+  state.view = 'payment';
+}
+
+async function pay() {
+  const { purchase } = state;
+  takeOrder(purchase, await change('pay_order', { purchase_code: purchase.code, checkout_number: purchase.order.checkout_number }));
+  state.view = 'receive';
+}
+
+async function tryDeclinedPayment() {
+  const { purchase } = state;
+  takeOrder(purchase, await change('pay_order', { purchase_code: purchase.code, checkout_number: purchase.order.checkout_number, simulate_decline: true }));
+  // Not declined: the order was already paid somewhere else.
+  state.view = landingView();
+}
+
+async function readFile(productId) {
+  const { purchase } = state;
+  state.focusNext = [`file-${productId}`];
+  purchase.files[productId] = await read('get_file', { purchase_code: purchase.code, product_id: productId });
+}
+
+async function collectParcel() {
+  const { purchase } = state;
+  takeOrder(purchase, await change('collect_parcel', { purchase_code: purchase.code }));
+  state.focusNext = ['collected'];
+  announce(`You have your parcel. Collected on ${purchase.order.parcel.collected_at_label}`);
+}
+
+function pressOpenPurchase() {
+  const code = document.getElementById('earlier-code').value.trim();
+  if (code !== '') return run('open', () => openPurchase(code), 'earlier-code');
+  say('earlier-code', 'Type or paste the purchase code here.', 'problem');
+  render();
+}
+
+async function openPurchase(code) {
+  const purchase = { ...emptyPurchase(), code, isStarted: true };
+  takePurchase(purchase, await readPurchase(code));
+  if (codeOf(state.purchase) !== code) state.previousCode = codeOf(state.purchase) ?? state.previousCode;
+  Object.assign(state, { purchase, typed: {} });
+  saveCodes();
+  state.view = landingView();
+}
+
+function startNewPurchase() {
+  Object.assign(state, { purchase: emptyPurchase(), previousCode: codeOf(state.purchase) });
+  saveCodes();
+  goToProducts();
+}
+
+// ---------------------------------------------------------------- The parcel on its way
+
+function secondsLeft() {
+  const seconds = Math.max(0, Math.ceil((state.purchase.parcelReadyAt - Date.now()) / 1000));
+  return seconds === 1 ? '1 second' : `${seconds} seconds`;
+}
+
+/** Counts down every second. At zero, the shop says whether the parcel is ready. */
+function countDown() {
+  const countdown = document.getElementById('countdown');
+  if (!countdown) return;
+  countdown.textContent = secondsLeft();
+  const { parcelReadyAt } = state.purchase;
+  if (parcelReadyAt === null || Date.now() < parcelReadyAt || state.busyButton) return;
+  state.purchase.parcelReadyAt = null; // so that it asks only once
+  lookAtParcel();
+}
+
+/** Asks for the parcel by itself, without a button. So the buyer goes on meanwhile, and may even collect it first. */
+async function lookAtParcel() {
+  const { purchase } = state;
+  const { order } = purchase;
+  const buyerWasFaster = () => state.purchase !== purchase || purchase.order !== order;
+  try {
+    const answer = await readPurchase(purchase.code);
+    if (buyerWasFaster()) return;
+    takePurchase(purchase, answer);
+    announceParcel();
+  } catch (error) {
+    if (buyerWasFaster()) return;
+    await showFailure(error, 'check-parcel');
+  }
+  render();
+}
+
+async function checkParcel() {
+  const { purchase } = state;
+  takePurchase(purchase, await readPurchase(purchase.code));
+  state.focusNext = ['collect'];
+  announceParcel();
+}
+
+function announceParcel() {
+  const { status } = state.purchase.order.items.find((item) => item.type === 'physical');
+  announce(`Your parcel: ${statuses[status]?.words ?? inWords(status)}`);
+}
+
+// ---------------------------------------------------------------- Opening the page
+
+async function start(saved) {
+  const { code = null, previousCode = null, view = null } = { ...recallCodes(), ...saved };
+  Object.assign(state.purchase, { code, isStarted: code !== null });
+  state.previousCode = previousCode;
+  render();
+  const slowTimer = setTimeout(() => {
+    state.isSlow = true;
+    announce('Opening the shop takes longer than usual.');
+    render();
+  }, 10_000);
+  try {
+    const note = await openShop();
+    if (note) say(note.place, note.text, 'attention');
+    if (view !== null && fits(view)) state.view = view;
+  } catch (error) {
+    if (error instanceof Error) console.error(error);
+    showProblem(error);
+  }
+  clearTimeout(slowTimer);
+  render();
+}
+
+/** Reads everything, and shows the view where the purchase continues. Returns a note when it had to be closed. */
+async function openShop() {
+  // null when this place cannot give it. Asking again is free.
+  mcp ??= (await window.claude?.use('mcp')) ?? null;
+  if (!mcp) throw { code: 'no_capability' };
+  try {
+    await readAgain();
+  } catch (error) {
+    // A refusal here means that neither a cart nor an order has the remembered code. After a fault it stays.
+    if (refusalIn(error) === undefined) throw error;
+    state.typed['earlier-code'] = state.purchase.code;
+    Object.assign(state, { purchase: emptyPurchase(), view: 'products', problem: null });
+    saveCodes();
+    return { place: 'title', text: `The purchase that was open here cannot be opened again. ${refusalIn(error)} The code is in the field below the products.` };
+  }
+}
+
+function goTo(view) {
+  Object.assign(state, { view, typed: {}, focusNext: [] });
+  render();
+}
+
+/** Shows the products at once, and then again as they are now. */
+async function goToProducts() {
+  goTo('products');
+  try {
+    state.products = (await read('find_products')).products;
+    render();
+  } catch (error) {
+    if (!explain(error).isFinal) return console.warn('The products may be out of date:', error); // the next click shows what is wrong
+    showProblem(error);
+    render();
+  }
+}
+
+// ---------------------------------------------------------------- Words
+
+/** The only number the page formats: 490 cents is €4.90. */
+function euros(cents) {
+  return new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' }).format(cents / 100);
+}
+
+/** Turns ready_for_pickup into "Ready for pickup". */
+function inWords(name) {
+  const words = name.replaceAll('_', ' ');
+  return words[0].toUpperCase() + words.slice(1);
+}
+
+const typeNames = { digital: 'Digital product', physical: 'Physical product', service: 'Service' };
+
+function typeInWords(type) {
+  return typeNames[type] ?? inWords(type);
+}
+
+const statuses = {
+  ready_to_download: { words: 'Ready', kind: 'done' },
+  on_its_way: { words: 'On its way', kind: 'attention' },
+  ready_for_pickup: { words: 'Ready', kind: 'done' },
+  collected: { words: 'Collected', kind: 'done' },
+  booked: { words: 'Booked', kind: 'done' },
+  finished: { words: 'Finished', kind: 'plain' },
+};
+
+function say(place, text, kind) {
+  state.message = { place, text, kind };
+  announce(text);
+}
+
+function clearMessage() {
+  Object.assign(state, { message: null, copiedButton: null });
+  announce('');
+}
+
+/** Lets a screen reader say what changed. */
+function announce(text) {
+  document.getElementById('announcements').textContent = text;
+}
+
+function announced() {
+  return document.getElementById('announcements').textContent;
+}
+
+// ---------------------------------------------------------------- Components
+
+/** Makes an element. Text from the shop only ever arrives here as text, never as HTML. */
+function element(tag, attributes, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes ?? {})) {
+    if (typeof value === 'function') node[name] = value;
+    else if (value !== null && value !== undefined && value !== false) node.setAttribute(name, value);
+  }
+  node.append(...children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false));
+  return node;
+}
+
+function svgElement(tag, attributes, ...children) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  node.append(...children);
+  return node;
+}
+
+function drawing(product) {
+  const names = [`drawing-${product.product_id}`, `drawing-of-${product.type}`, 'drawing-of-anything'];
+  const name = names.find((name) => document.getElementById(name));
+  return svgElement('svg', { class: 'drawing', 'aria-hidden': 'true' }, svgElement('use', { href: `#${name}` }));
+}
+
+const iconPaths = {
+  notice: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 7.5v5.5 M12 16.5v.01',
+  chosen: 'M5 12.5l4.5 4.5L19 7.5',
+};
+
+function icon(name) {
+  return svgElement('svg', { class: 'icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svgElement('path', { d: iconPaths[name] }));
+}
+
+let lastChangedAt = 0;
+
+/**
+ * Whether a button does anything now. Not while another one is busy. And not just after the page changed: the
+ * second click of a double click must never reach a button that took the place of the first one, such as Pay.
+ */
+function takesPresses() {
+  return !state.busyButton && Date.now() - lastChangedAt > 600;
+}
+
+/** Every press of a button starts here. What the press before it said is gone then. */
+function press(work) {
+  if (!takesPresses()) return;
+  clearMessage();
+  work();
+}
+
+/**
+ * A button. The options say how it looks (main or quiet-button), what it says while it is busy, and what it is
+ * about when the page has more buttons with the same words. Without onpress it sends the form it is in.
+ */
+function button(id, text, onpress, { look, busyText = text, about, ...attributes } = {}, mark = null) {
+  const isBusy = state.busyButton === id;
+  const shownText = isBusy ? busyText : text;
+  return element(
+    'button',
+    {
+      type: onpress ? 'button' : 'submit',
+      id,
+      class: look,
+      onclick: onpress && (() => press(onpress)),
+      // Not "disabled": that would take the keyboard focus away.
+      'aria-disabled': state.busyButton ? 'true' : null,
+      'aria-busy': isBusy ? 'true' : null,
+      'aria-label': about ? `${shownText}: ${about}` : null,
+      'data-other-text': isBusy ? text : busyText,
+      ...attributes,
+    },
+    mark,
+    shownText,
+  );
+}
+
+function form(id, onsubmit, attributes, ...children) {
+  // novalidate: the page says below the field what is wrong, in its own words.
+  const send = (event) => {
+    event.preventDefault();
+    press(onsubmit);
+  };
+  return element('form', { id, novalidate: '', onsubmit: send, ...attributes }, ...children);
+}
+
+/** A field with its label above it. The button that sends it stands beside it, and a problem right below. */
+function field(id, label, about, value, attributes, ...buttons) {
+  const isWrong = state.message?.place === id && state.message.kind === 'problem';
+  return element(
+    'div',
+    { class: 'together' },
+    element(
+      'div',
+      { class: 'field-and-button' },
+      element(
+        'div',
+        { class: 'field' },
+        element('label', { for: id }, label),
+        element('input', {
+          id,
+          value: state.typed[id] ?? value,
+          oninput: (event) => (state.typed[id] = event.target.value),
+          'aria-label': about ? `${label}: ${about}` : null,
+          'aria-invalid': isWrong ? 'true' : null,
+          'aria-describedby': isWrong ? 'message' : null,
+          ...attributes,
+        }),
+      ),
+      buttons,
+    ),
+    messageAt(id),
+  );
+}
+
+let messageIsPlaced = false;
+
+/** The message for this place, if there is one. */
+function messageAt(place) {
+  if (state.message?.place !== place) return null;
+  messageIsPlaced = true;
+  return element('div', { class: `message ${state.message.kind}`, id: 'message' }, icon('notice'), element('span', null, state.message.text));
+}
+
+function viewTitle(text) {
+  return element('h1', { id: 'view-title', tabindex: '-1' }, text);
+}
+
+function statusLabel(words, kind, id = null) {
+  return element('span', { class: `status ${kind}`, id, tabindex: id && '-1' }, words);
+}
+
+/** How far an item is, also when this page does not know its status. */
+function itemStatus({ status }) {
+  const { words, kind } = statuses[status] ?? { words: inWords(status), kind: 'plain' };
+  return statusLabel(words, kind);
+}
+
+function copyButton(id, textId, text, about) {
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      state.copiedButton = id;
+      announce('Copied.');
+      render();
+    } catch {
+      say(id, 'This browser does not let the page copy. The text is selected now: copy it with your keyboard or menu.', 'attention');
+      render();
+      getSelection().selectAllChildren(document.getElementById(textId));
+    }
+  };
+  return button(id, state.copiedButton === id ? 'Copied' : 'Copy', copy, { about, busyText: 'Copied' });
+}
+
+function quantityForm(product, currentQuantity, buttonText, look) {
+  const id = product.product_id;
+  const name = product.name ?? product.product_name;
+  return form(
+    `form-${id}`,
+    () => pressSetQuantity(id),
+    null,
+    field(quantityField(id), 'How many', name, currentQuantity, { type: 'number', inputmode: 'numeric', min: 0, step: 1 }, [
+      button(`set-${id}`, buttonText, null, { look, about: name, busyText: itemInCart(id) ? 'Saving…' : 'Adding…' }),
+      itemInCart(id) && removeButton(id, name),
+    ]),
+  );
+}
+
+function removeButton(productId, name) {
+  const id = `remove-${productId}`;
+  return button(id, 'Remove', () => run(id, () => setQuantity(productId, 0)), { look: 'quiet-button', about: name, busyText: 'Removing…' });
+}
+
+function timesButton(productId, name, text, look) {
+  const id = `times-${productId}`;
+  return button(id, text, () => run(id, () => showTimes(productId)), { look, about: name, busyText: 'Opening…' });
+}
+
+/**
+ * One product in the cart or the order: what it is and costs, then the details of its type, then the rest.
+ * Its name is an h2, or an h3 inside a card that has an h2 of its own.
+ */
+function itemRow(item, headingTag, ...rest) {
+  return element(
+    'div',
+    { class: 'item' },
+    drawing(item),
+    element(
+      'div',
+      { class: 'together' },
+      element(
+        'div',
+        { class: 'close-together' },
+        element(headingTag, { class: 'small-heading' }, item.product_name),
+        element('p', { class: 'caption figures' }, `${typeInWords(item.type)} · ${item.quantity}\u00A0×\u00A0${euros(item.price_euro_cents)}`),
+      ),
+      item.service_time && element('p', { class: 'figures' }, item.service_time.label),
+      item.service_place && element('p', { class: 'quiet' }, item.service_place),
+      rest,
+    ),
+  );
+}
+
+function pickupPointFacts(point) {
+  return element('span', { class: 'close-together' }, element('span', null, point.name), element('span', { class: 'caption' }, point.address));
+}
+
+function totalRow(label, cents) {
+  return element('p', { class: 'row at-both-ends heading' }, element('span', null, label), element('span', { class: 'figures', id: 'total' }, euros(cents)));
+}
+
+// ---------------------------------------------------------------- The views
+
+function waitingView() {
+  const greyCard = () =>
+    element(
+      'div',
+      { class: 'card product' },
+      element('div', { class: 'grey-shape', style: 'height: 200px' }),
+      element('div', { class: 'product-text' }, element('div', { class: 'grey-shape line' }), element('div', { class: 'grey-shape', style: 'height: 88px' }), element('div', { class: 'grey-shape', style: 'height: 44px' })),
+    );
+  return element(
+    'div',
+    { id: 'view-waiting', class: 'apart' },
+    viewTitle('Opening the shop'),
+    state.isSlow &&
+      element(
+        'div',
+        { class: 'message attention' },
+        icon('notice'),
+        element('span', null, 'This takes longer than usual. The Claude app may be asking you to allow this page to use the shop: look for that question. The page keeps waiting.'),
+      ),
+    element('div', { class: 'products', 'aria-hidden': 'true' }, greyCard(), greyCard(), greyCard()),
+  );
+}
+
+function problemCard() {
+  const { title, text, showsSteps, isFinal } = state.problem;
+  return element(
+    'section',
+    { id: 'problem', class: 'card narrow apart' },
+    element(state.view === 'waiting' ? 'h1' : 'h2', { id: 'problem-title', tabindex: '-1' }, title),
+    element('p', null, text),
+    showsSteps &&
+      element(
+        'div',
+        { class: 'together' },
+        element('p', null, 'The shop runs on the computer of its owner. To open it:'),
+        element(
+          'ol',
+          { class: 'steps' },
+          element('li', null, 'Start the shop on this computer.'),
+          element('li', null, 'Check that the Claude app on this computer has it as a local server with the name online-shop.'),
+          element('li', null, 'Open this page in the Claude app, not in a browser.'),
+        ),
+      ),
+    codeOf(state.purchase) && element('p', null, 'Your purchase is safe in the shop. Its code is at the top of this page: save it.'),
+    !isFinal && element('div', { class: 'together' }, button('try-again', 'Try again', () => run('try-again', openShop), { look: 'main', busyText: 'Trying…' }), messageAt('try-again')),
+  );
+}
+
+function productsView() {
+  return element(
+    'div',
+    { id: 'view-products', class: 'apart' },
+    element('div', { class: 'together' }, viewTitle('Products'), element('p', { class: 'quiet' }, 'Choose anything, in any mix. Payment is simulated: no card and no real money.')),
+    element('ul', { class: 'products', id: 'products' }, state.products.map(productCard)),
+    openPurchaseForm(),
+  );
+}
+
+function productCard(product) {
+  const id = product.product_id;
+  const facts = [typeInWords(product.type), product.stock > 0 && `${product.stock} left`].filter(Boolean);
+  return element(
+    'li',
+    { id: `product-${id}`, class: 'card product' },
+    drawing(product),
+    element(
+      'div',
+      { class: 'product-text' },
+      element(
+        'div',
+        { class: 'close-together' },
+        element('div', { class: 'name-and-price heading' }, element('h2', null, product.name), element('p', { class: 'figures' }, euros(product.price_euro_cents))),
+        element('p', { class: 'caption figures' }, facts.join(' · ')),
+      ),
+      element('p', null, product.description),
+      element('div', { class: 'together' }, productActions(product), messageAt(`times-${id}`), messageAt(`set-${id}`), messageAt(`remove-${id}`)),
+    ),
+  );
+}
+
+function productActions(product) {
+  const id = product.product_id;
+  const item = itemInCart(id);
+  if (product.type === 'service') {
+    return [
+      item && statusLabel('In your cart', 'done', `in-cart-${id}`),
+      item && element('p', { class: 'figures' }, item.service_time.label),
+      element('div', { class: 'row' }, timesButton(id, product.name, item ? 'Change time' : 'Choose a time', item ? null : 'main'), item && removeButton(id, product.name)),
+    ];
+  }
+  if (product.type === 'digital') {
+    return item
+      ? [statusLabel('In your cart', 'done', `in-cart-${id}`), removeButton(id, product.name)]
+      : button(`set-${id}`, 'Add to cart', () => run(`set-${id}`, () => setQuantity(id, 1)), { look: 'main', about: product.name, busyText: 'Adding…' });
+  }
+  if (!item && product.stock === 0) return [statusLabel('Sold out', 'plain'), messageAt(quantityField(id))];
+  return [
+    item && statusLabel(`In your cart: ${item.quantity}`, 'done', `in-cart-${id}`),
+    quantityForm(product, item?.quantity ?? 1, item ? 'Change' : 'Add to cart', item ? null : 'main'),
+  ];
+}
+
+function openPurchaseForm() {
+  return form(
+    'open-purchase',
+    pressOpenPurchase,
+    { class: 'card narrow apart' },
+    element(
+      'div',
+      { class: 'together' },
+      element('h2', null, 'Open an earlier purchase'),
+      element('p', null, 'With its purchase code you see your cart or order again, and receive what you bought.'),
+      codeOf(state.purchase) && element('p', null, 'The purchase that is open now then closes. Save its code first: it is at the top of this page.'),
+    ),
+    field('earlier-code', 'Purchase code', null, state.previousCode ?? '', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' }, button('open', 'Open', null, { about: 'earlier purchase', busyText: 'Opening…' })),
+  );
+}
+
+function timesView() {
+  const { product_id, product_name, service_place, last_day_shown, times } = state.times;
+  const chosen = itemInCart(product_id)?.service_time;
+  return element(
+    'div',
+    { id: 'view-times', class: 'apart' },
+    element(
+      'div',
+      { class: 'together' },
+      viewTitle('Choose a time'),
+      element('p', null, element('strong', null, product_name)),
+      element('p', null, service_place),
+      chosen && element('p', { class: 'figures' }, `Chosen now: ${chosen.label}`),
+      element('p', { class: 'quiet' }, times.length > 0 ? `Every free time up to ${last_day_shown} is here.` : `Every time up to ${last_day_shown} is taken.`),
+      times.length > 0
+        ? button('back-from-times', 'Back without choosing', () => goTo(state.viewBeforeTimes), { look: 'quiet-button' })
+        : button('see-products', 'See the products', goToProducts, { look: 'main' }),
+    ),
+    times.length > 0 && element('ul', { class: 'card items' }, daysOf(times).map((day) => dayOfTimes(day, chosen))),
+  );
+}
+
+/**
+ * A label reads "Monday 4 January 2027, 15:00-16:00, Madrid time (UTC+1)". Its first and last part are the same
+ * all day, so they stand above the times. No part is changed or left out.
+ */
+function daysOf(times) {
+  const days = new Map();
+  for (const time of times) {
+    const [day, hours, ...zone] = time.label.split(', ');
+    const heading = [day, ...zone].join(', ');
+    if (!days.has(heading)) days.set(heading, { heading, day, zone: zone.join(', '), times: [] });
+    days.get(heading).times.push({ ...time, hours: hours ?? time.label });
+  }
+  return [...days.values()];
+}
+
+function dayOfTimes({ heading, day, zone, times }, chosen) {
+  return element(
+    'li',
+    { id: `day-${times[0].start.slice(0, 10)}`, class: 'day' },
+    element('div', { class: 'close-together' }, element('h2', null, day), element('p', { class: 'caption' }, zone)),
+    element('div', { class: 'together' }, element('div', { class: 'times' }, times.map((time) => timeOption(time, heading, chosen))), messageAt(heading)),
+  );
+}
+
+function timeOption(time, heading, chosen) {
+  const id = `time-${time.start}`;
+  const isChosen = time.start === chosen?.start;
+  return button(
+    id,
+    time.hours,
+    () => run(id, () => setTime(time), heading),
+    { about: heading, busyText: 'Adding…', 'aria-pressed': String(isChosen) },
+    isChosen && icon('chosen'),
+  );
+}
+
+function cartView() {
+  const { cart, order } = state.purchase;
+  if (cart.items.length === 0) {
+    return element(
+      'div',
+      { id: 'view-empty-cart', class: 'together' },
+      viewTitle('Your cart is empty'),
+      element('p', null, 'What you choose waits here until you pay.'),
+      button('see-products', 'See the products', goToProducts, { look: 'main' }),
+    );
+  }
+  return element(
+    'div',
+    { id: 'view-cart', class: 'apart' },
+    viewTitle('Your cart'),
+    // A refused payment already says so.
+    order?.cart_has_changed && !state.message && element('div', { class: 'message attention' }, icon('notice'), element('span', null, 'The cart changed after the last checkout. Check out again to pay for what it holds now.')),
+    element(
+      'div',
+      { class: 'with-summary' },
+      element('ul', { class: 'card items', id: 'cart-items' }, cart.items.map(cartItem)),
+      form(
+        'summary',
+        pressCheckOut,
+        { class: 'card apart' },
+        cart.pickup_points.length > 0 && pickupPointChoice(cart.pickup_points),
+        element('div', { class: 'together' }, totalRow('Total', cart.total_euro_cents), element('p', { class: 'caption' }, 'You pay in the next step. Nothing is reserved until then.')),
+        element('div', { class: 'together' }, button('checkout', 'Check out', null, { look: 'main', busyText: 'Checking out…' }), messageAt('checkout')),
+      ),
+    ),
+  );
+}
+
+function cartItem(item) {
+  const id = item.product_id;
+  return element(
+    'li',
+    { id: `item-${id}` },
+    itemRow(
+      item,
+      'h2',
+      item.type === 'physical'
+        ? quantityForm(item, item.quantity, 'Change', null)
+        : element('div', { class: 'row' }, item.type === 'service' && timesButton(id, item.product_name, 'Change time', null), removeButton(id, item.product_name)),
+      messageAt(`times-${id}`),
+      messageAt(`remove-${id}`),
+    ),
+  );
+}
+
+function pickupPointChoice(points) {
+  const { pickupPointId } = state.purchase;
+  // The second tap of a double tap may land here. An arrow key, which has detail 0, never does so by accident.
+  const ignoreAccident = (event) => {
+    const isMeant = !state.busyButton && (event.detail === 0 || takesPresses());
+    if (!isMeant) event.preventDefault(); // the browser then keeps showing the choice as it was
+  };
+  return element(
+    'fieldset',
+    { id: 'pickup-point' },
+    element('legend', null, 'Where do you want to collect your parcel?'),
+    element(
+      'div',
+      { class: 'options' },
+      points.map((point) =>
+        element(
+          'label',
+          { class: 'option', onclick: ignoreAccident },
+          element('input', {
+            type: 'radio',
+            name: 'pickup-point',
+            id: `point-${point.pickup_point_id}`,
+            checked: point.pickup_point_id === pickupPointId ? '' : null,
+            onchange: () => choosePickupPoint(point.pickup_point_id),
+          }),
+          pickupPointFacts(point),
+        ),
+      ),
+      messageAt('pickup-point'),
+    ),
+  );
+}
+
+function paymentView() {
+  const { items, total_euro_cents, pickup_point, notices } = state.purchase.order;
+  return element(
+    'div',
+    { id: 'view-payment', class: 'apart' },
+    viewTitle('Check and pay'),
+    element(
+      'div',
+      { class: 'with-summary' },
+      element(
+        'ul',
+        { class: 'card items', id: 'order-items' },
+        items.map((item) => element('li', { id: `item-${item.product_id}` }, itemRow(item, 'h2'))),
+        pickup_point && element('li', { id: 'chosen-pickup-point', class: 'together' }, element('h2', { class: 'small-heading' }, 'Collect your parcel at'), pickupPointFacts(pickup_point)),
+      ),
+      element(
+        'div',
+        { class: 'card apart' },
+        totalRow('Total', total_euro_cents),
+        element('ul', { class: 'notices', id: 'notices' }, notices.map((notice) => element('li', null, notice)), element('li', null, 'Payment is simulated: no card and no real money.')),
+        element(
+          'div',
+          { class: 'together' },
+          button('pay', `Pay ${euros(total_euro_cents)}`, () => run('pay', pay), { look: 'main', busyText: 'Paying…' }),
+          messageAt('pay'),
+          button('change-cart', 'Change the cart', () => goTo('cart')),
+          button('pay-declined', 'Try a declined payment', () => run('pay-declined', tryDeclinedPayment, 'pay'), { look: 'quiet-button', busyText: 'Trying…' }),
+        ),
+      ),
+    ),
+  );
+}
+
+function receiveView() {
+  const { items, total_euro_cents, parcel } = state.purchase.order;
+  const inParcel = items.filter((item) => item.type === 'physical');
+  const others = items.filter((item) => item.type !== 'physical');
+  return element(
+    'div',
+    { id: 'view-receive', class: 'apart' },
+    viewTitle('Your order is paid'),
+    element(
+      'div',
+      { class: 'with-summary' },
+      element('div', { class: 'apart' }, others.map((item) => (item.type === 'digital' ? fileToRead(item) : booking(item))), parcel && parcelToCollect(inParcel, parcel)),
+      element(
+        'section',
+        { class: 'card apart' },
+        element('div', { class: 'together' }, statusLabel('Paid', 'done'), totalRow('Total', total_euro_cents), element('p', null, 'You can come back to this order at any time with its purchase code.')),
+        element('div', { class: 'together' }, button('new-purchase', 'Start a new purchase', startNewPurchase), element('p', { class: 'caption' }, 'A new purchase gets a new code. Save the code of this one first.')),
+      ),
+    ),
+  );
+}
+
+function fileToRead(item) {
+  const id = item.product_id;
+  const { files } = state.purchase;
+  const file = files[id];
+  const close = () => {
+    delete files[id];
+    state.focusNext = [`read-${id}`];
+    render();
+  };
+  return element(
+    'section',
+    { id: `item-${id}`, class: 'card' },
+    itemRow(
+      item,
+      'h2',
+      itemStatus(item),
+      element(
+        'div',
+        { class: 'row' },
+        file
+          ? [button(`close-${id}`, 'Close', close, { about: item.product_name }), copyButton(`copy-${id}`, `file-${id}`, file.content, item.product_name)]
+          : button(`read-${id}`, 'Read', () => run(`read-${id}`, () => readFile(id)), { look: 'main', about: item.product_name, busyText: 'Opening…' }),
+      ),
+      messageAt(`read-${id}`),
+      messageAt(`copy-${id}`),
+    ),
+    // The lines of the file have a fixed length, which does not fit a small screen. So only an empty line starts a new one.
+    file && element('div', { class: 'file', id: `file-${id}`, tabindex: '-1' }, file.content.trim().split(/\r?\n(?:\s*\r?\n)+/).map((paragraph) => element('p', null, paragraph))),
+  );
+}
+
+function booking(item) {
+  return element(
+    'section',
+    { id: `item-${item.product_id}`, class: 'card' },
+    itemRow(item, 'h2', itemStatus(item), item.status === 'booked' && element('p', null, 'Go there at that time and show your purchase code.')),
+  );
+}
+
+function parcelToCollect(items, parcel) {
+  const { order, parcelReadyAt } = state.purchase;
+  const { status } = items[0]; // all of them travel together
+  return element(
+    'section',
+    { id: 'parcel', class: 'card apart' },
+    element('div', { class: 'row at-both-ends' }, element('h2', null, 'Your parcel'), itemStatus(items[0])),
+    element('ul', { class: 'items' }, items.map((item) => element('li', { id: `item-${item.product_id}` }, itemRow(item, 'h3')))),
+    element('div', { class: 'together' }, element('h3', null, 'Pickup point'), pickupPointFacts(order.pickup_point)),
+    element(
+      'div',
+      { class: 'together' },
+      status === 'on_its_way' && [
+        parcelReadyAt !== null && element('p', { class: 'figures' }, 'You can collect it in ', element('strong', { id: 'countdown' }, secondsLeft())),
+        element('p', { class: 'caption figures' }, parcel.ready_at_label),
+        parcelReadyAt === null && button('check-parcel', 'Check again', () => run('check-parcel', checkParcel), { about: 'your parcel', busyText: 'Checking…' }),
+      ],
+      status === 'ready_for_pickup' && button('collect', 'Collect parcel', () => run('collect', collectParcel), { look: 'main', busyText: 'Collecting…' }),
+      status === 'collected' && element('p', { class: 'figures', id: 'collected', tabindex: '-1' }, `Collected on ${parcel.collected_at_label}`),
+      messageAt('collect'),
+      messageAt('check-parcel'),
+    ),
+  );
+}
+
+// ---------------------------------------------------------------- Showing the page
+
+const views = {
+  waiting: waitingView,
+  products: productsView,
+  times: timesView,
+  cart: cartView,
+  payment: paymentView,
+  receive: receiveView,
+};
+
+let shown = { view: 'waiting', problem: null, message: null };
+
+/** Draws the whole page from the state. */
+function render() {
+  const focused = document.activeElement;
+  const wordsBefore = document.body.textContent;
+  messageIsPlaced = false;
+
+  const main = element('main', null, state.problem && problemCard(), !(state.problem && state.view === 'waiting') && views[state.view]());
+  const bars = { navigation: navigation(), 'code-panel': codePanel(), 'cart-bar': cartBar() };
+  // What caused the message may be gone, for example after a payment. Then it stands below the title.
+  if (state.message && !messageIsPlaced) main.querySelector('h1').after(messageAt(state.message.place));
+
+  updateChildren(document.getElementById('main'), main);
+  for (const [id, content] of Object.entries(bars)) {
+    document.getElementById(id).hidden = content === null;
+    updateChildren(document.getElementById(id), element('div', null, content));
+  }
+  moveFocus(focused);
+  const hasNewMessage = state.message !== null && state.message !== shown.message;
+  if (hasNewMessage) document.getElementById('message').scrollIntoView({ block: 'nearest' });
+  shown = { view: state.view, problem: state.problem, message: state.message };
+  // Every button has words, so with the same words the same buttons are in the same place. Only a new message may still
+  // scroll the page, also when it says the same as the one before.
+  if (hasNewMessage || document.body.textContent !== wordsBefore) lastChangedAt = Date.now();
+}
+
+/**
+ * The focus goes to a new problem or to the title of a new view. Otherwise it stays. When what had it is gone, it
+ * goes to what appeared instead.
+ */
+function moveFocus(focused) {
+  const hasNewProblem = state.problem !== null && state.problem !== shown.problem;
+  const hasNewView = state.view !== shown.view && shown.view !== 'waiting';
+  const isGone = focused !== document.body && !focused.isConnected;
+  if (!hasNewProblem && !hasNewView && !isGone) return;
+  const wanted = hasNewProblem ? ['problem-title'] : [...(hasNewView ? [] : state.focusNext), 'view-title', 'problem-title'];
+  document.getElementById(wanted.find((id) => document.getElementById(id))).focus({ preventScroll: true });
+  if (hasNewProblem || hasNewView) scrollTo(0, 0);
+}
+
+function isSamePart(old, fresh) {
+  return old.nodeName === fresh.nodeName && old.id === fresh.id;
+}
+
+/**
+ * Makes the page look like what was just drawn, by changing only what is different. So a field that somebody is
+ * typing in is never replaced, and keeps its text and its cursor.
+ */
+function updateChildren(old, fresh) {
+  const freshChildren = [...fresh.childNodes];
+  let current = old.firstChild;
+  const removeCurrent = () => {
+    const next = current.nextSibling;
+    current.remove();
+    current = next;
+  };
+  for (const [index, child] of freshChildren.entries()) {
+    const isStillNeeded = () => freshChildren.slice(index).some((later) => isSamePart(current, later));
+    while (current && !isStillNeeded()) removeCurrent();
+    if (current && isSamePart(current, child)) {
+      const next = current.nextSibling;
+      updatePart(current, child);
+      current = next;
+    } else {
+      old.insertBefore(child, current);
+    }
+  }
+  while (current) removeCurrent();
+}
+
+function updatePart(old, fresh) {
+  if (old.nodeName === '#text') {
+    if (old.data !== fresh.data) old.data = fresh.data;
+    return;
+  }
+  for (const name of old.getAttributeNames()) if (!fresh.hasAttribute(name)) old.removeAttribute(name);
+  for (const name of fresh.getAttributeNames()) {
+    if (old.getAttribute(name) !== fresh.getAttribute(name)) old.setAttribute(name, fresh.getAttribute(name));
+  }
+  for (const handler of ['onclick', 'onsubmit', 'oninput', 'onchange']) old[handler] = fresh[handler];
+  if (old.nodeName === 'INPUT') {
+    if (old !== document.activeElement && old.value !== fresh.value) old.value = fresh.value;
+    old.checked = fresh.checked;
+  }
+  updateChildren(old, fresh);
+}
+
+function navigation() {
+  if (!['products', 'times', 'cart', 'payment'].includes(state.view)) return null;
+  const link = (id, text, view, onpress) => button(id, text, onpress, { look: 'quiet-button', 'aria-current': state.view === view ? 'page' : null });
+  return [link('to-products', 'Products', 'products', goToProducts), state.purchase.isStarted && link('to-cart', 'Cart', 'cart', () => goTo('cart'))];
+}
+
+function codePanel() {
+  const code = codeOf(state.purchase);
+  if (code === null) return null;
+  return element(
+    'div',
+    null,
+    element(
+      'div',
+      { class: 'close-together' },
+      element('p', null, element('strong', null, 'Your purchase code')),
+      element('code', { id: 'code' }, code),
+      element('p', { class: 'caption' }, 'Save this, it cannot be recovered. It is the only key to your cart and your order.'),
+    ),
+    copyButton('copy-code', 'code', code, 'purchase code'),
+    messageAt('copy-code'),
+  );
+}
+
+function cartBar() {
+  const { cart } = state.purchase;
+  if (state.view !== 'products' || !(cart?.items.length > 0)) return null;
+  return element(
+    'div',
+    { class: 'width' },
+    element('p', { class: 'figures' }, 'In your cart: ', element('strong', null, euros(cart.total_euro_cents))),
+    button('go-to-cart', 'Go to cart', () => goTo('cart')),
+  );
+}
+
+setInterval(countDown, 1000);
+
+// Holding Enter down is one press, not many.
+document.addEventListener('keydown', (event) => {
+  if (event.repeat && event.key === 'Enter') event.preventDefault();
+});
+
+// A new version of this page reloads it. The buyer stays where they were.
+window.claude?.hot?.snapshot(() => ({ code: codeOf(state.purchase), previousCode: state.previousCode, view: state.view }));
+if (window.claude?.hot?.ready) window.claude.hot.ready((saved) => start(saved ?? {}));
+else start(window.claude?.hot?.data ?? {});
+</script>
+</body>
+</html>

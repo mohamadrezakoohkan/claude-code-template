@@ -26,20 +26,21 @@ export async function payOrder(
 
     if (order.cart_has_changed) {
       throw new BuyerError(
-        'The cart changed after the last checkout, so nothing was charged. ' +
-          'Call checkout again, then pay_order with the new checkout_number.',
+        'The cart changed after the last checkout, so nothing was charged.',
+        'Call checkout again, then pay_order with the new checkout_number.',
       );
     }
     if (order.checkout_number !== checkoutNumber) {
       throw new BuyerError(
-        `The latest checkout of this cart is number ${order.checkout_number}, not ${checkoutNumber}, so nothing was charged. ` +
+        'This is not the latest checkout of the cart, so nothing was charged.',
+        `The latest one has checkout_number ${order.checkout_number}, not ${checkoutNumber}. ` +
           'Call get_order to see what it holds, then pay_order with its checkout_number.',
       );
     }
     if (simulateDecline) {
       throw new BuyerError(
-        'The payment was declined, because simulate_decline was true. Nothing was charged or taken, and the order ' +
-          'still awaits payment. To pay, call pay_order again without simulate_decline.',
+        'The payment was declined. Nothing was charged or taken, and the order still awaits payment.',
+        'It was declined because simulate_decline was true. To pay, call pay_order again without simulate_decline.',
       );
     }
 

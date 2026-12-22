@@ -286,11 +286,11 @@ export function createShopTools(db: Pool, shopUrl: string, secondsUntilReady: nu
 }
 
 /** Turns the outcome of a tool into its result. The SDK sends the message of a thrown error to the buyer. */
-async function answer<Result>(work: () => Promise<Result>): Promise<{ structuredContent: Result }> {
+async function answer<Result extends object>(work: () => Promise<Result>) {
   try {
     return { structuredContent: await work() };
   } catch (error) {
-    if (error instanceof BuyerError) throw error;
+    if (error instanceof BuyerError) return results.describeRefusal(error);
     console.error('A tool failed:', error);
     throw new Error('Something went wrong in the shop, not in your request. It is safe to try the same call again.');
   }
