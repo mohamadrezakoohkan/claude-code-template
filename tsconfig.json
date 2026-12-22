@@ -1,0 +1,17 @@
+{
+  // Node runs the .ts files directly, so TypeScript only checks them and never writes output.
+  "compilerOptions": {
+    "noEmit": true,
+    "target": "es2024",
+    "module": "nodenext",
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+
+    // Allow only syntax that Node can run by removing the types.
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["backend", "database", "tests"]
+}

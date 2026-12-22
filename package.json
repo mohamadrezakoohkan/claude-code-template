@@ -1,0 +1,27 @@
+{
+  "name": "online-shop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A general-purpose online shop for humans and AI agents",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "node database/start.ts && exec node backend/start.ts",
+    "test": "node database/start.ts && node --test 'tests/*.test.ts'",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/node": "2.1.3",
+    "@modelcontextprotocol/server": "2.6.0",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "@types/node": "22.20.8",
+    "@types/pg": "8.23.1",
+    "typescript": "7.1.2"
+  }
+}

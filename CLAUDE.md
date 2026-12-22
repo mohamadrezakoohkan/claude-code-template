@@ -57,10 +57,10 @@ tests/          full purchases, from find to receive
 
 ## Commands
 
-Planned: these do not work until the first code exists. Remove this line when they do.
-
+- **Before anything else after a restart:** `colima start` starts Docker, which runs the database container.
 - **Run:** `npm run dev` starts the database container and the backend.
-- **Test:** `npm test` runs the full purchase tests.
+- **Test:** `npm test` runs the full purchase tests. It needs Docker too, and never touches the development data.
+- **Typecheck:** `npm run typecheck` checks the types.
 
 ## Claude Code setup in this repo
 
