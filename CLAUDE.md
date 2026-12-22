@@ -17,6 +17,17 @@ Online Shop: a general-purpose online shop for humans and AI agents.
 - **Out of scope:** No marketplace with outside sellers, no subscriptions, no auctions. No real payments for now: no payment provider, no real cards, no real money. No hosting for now: the shop runs only on the owner's computer.
 - **Success means:** A human or an agent can complete a purchase of every product type, from find to receive, without help.
 
+### Shop pillars
+
+Every buyer, human or AI agent, has these four questions in any shop. The landing page answers them first, in this order:
+
+1. **Value: what can I get?** Physical products, digital products and services.
+2. **Price: what does it cost?** The full price on every product, with nothing added later.
+3. **Trust: what do I risk?** The terms come before the cart, not just before payment.
+4. **Receiving: how do I get it?** Collect it, download it, or book a time.
+
+**General purpose, no theme:** names, texts, sample products and pictures fit any shop. Never invent a brand, a niche or a story for it. If one seems needed, ask first.
+
 ## Technology philosophy
 
 - **Principles:**
