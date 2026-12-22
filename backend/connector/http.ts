@@ -4,20 +4,21 @@ import type { AddressInfo } from 'node:net';
 import { localhostHostValidation, localhostOriginValidation, toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler } from '@modelcontextprotocol/server';
 import type { Pool } from 'pg';
+import { normalSecondsUntilReady } from '../delivery/parcels.ts';
 import { sendDownload } from './downloads.ts';
 import { createShopTools } from './tools.ts';
 
 /**
  * Starts the only way into the shop from outside: /mcp for the tools, /downloads for the files.
- * Port 0 picks any free port.
+ * Port 0 picks any free port. A parcel is ready secondsUntilReady after its payment.
  */
-export async function startConnector(db: Pool, port: number) {
+export async function startConnector(db: Pool, port: number, secondsUntilReady = normalSecondsUntilReady) {
   const server = createServer();
   server.listen(port, '127.0.0.1');
   await once(server, 'listening');
 
   const shopUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const mcpHandler = createMcpHandler(() => createShopTools(db, shopUrl));
+  const mcpHandler = createMcpHandler(() => createShopTools(db, shopUrl, secondsUntilReady));
   const answerMcp = toNodeHandler(mcpHandler);
 
   // These two refuse web pages from other sites that try to reach this server through a visitor's browser.

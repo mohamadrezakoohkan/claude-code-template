@@ -1,11 +1,35 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { type CartResult, ebookId, fillCart, openTestShop, type OrderResult, placeOrder } from './test-shop.ts';
+import { setTimeout as sleep } from 'node:timers/promises';
+import {
+  bowlId,
+  type CartResult,
+  countRows,
+  ebookId,
+  fillCart,
+  openTestShop,
+  type OrderResult,
+  paymentFor,
+  placeOrder,
+  placePaidOrder,
+  stockOf,
+  tinId,
+} from './test-shop.ts';
 
 type ProductsResult = {
-  products: { product_id: string; name: string; description: string; price_euro_cents: number }[];
+  products: {
+    product_id: string;
+    name: string;
+    description: string;
+    type: string;
+    price_euro_cents: number;
+    stock: number | null;
+  }[];
 };
+type FileResult = { product_id: string; file_name: string; media_type: string; content: string };
+
+const originalFile = await readFile(new URL('../database/sample-ebook.txt', import.meta.url), 'utf8');
 
 // Clients speak one of two generations of the MCP protocol. Both must be able to buy.
 for (const protocol of ['legacy', 'auto'] as const) {
@@ -16,37 +40,131 @@ for (const protocol of ['legacy', 'auto'] as const) {
     const { products } = await shop.call<ProductsResult>('find_products');
     const ebook = products.find((product) => product.product_id === ebookId);
     assert.equal(ebook?.price_euro_cents, 490);
+    assert.equal(ebook.type, 'digital');
+    assert.equal(ebook.stock, null);
 
     const emptyCart = await shop.call<CartResult>('create_cart');
     assert.deepEqual(emptyCart.items, []);
+    const { purchase_code } = emptyCart;
 
-    const cart = await shop.call<CartResult>('add_to_cart', { cart_code: emptyCart.cart_code, product_id: ebookId });
-    assert.deepEqual(cart.items, [{ product_id: ebookId, product_name: ebook.name, price_euro_cents: 490 }]);
+    const cart = await shop.call<CartResult>('set_quantity', { purchase_code, product_id: ebookId, quantity: 1 });
+    const item = { product_id: ebookId, product_name: ebook.name, type: 'digital', quantity: 1, price_euro_cents: 490 };
+    assert.deepEqual(cart.items, [item]);
     assert.equal(cart.total_euro_cents, 490);
+    assert.deepEqual(cart.pickup_points, []);
 
-    const order = await shop.call<OrderResult>('checkout', { cart_code: cart.cart_code });
+    const order = await shop.call<OrderResult>('checkout', { purchase_code });
     assert.equal(order.status, 'awaiting_payment');
-    assert.deepEqual(order.items, cart.items);
+    assert.partialDeepStrictEqual(order.items, [{ ...item, status: 'awaiting_payment' }]);
     assert.equal(order.total_euro_cents, 490);
+    assert.equal(order.pickup_point, null);
 
-    const paidOrder = await shop.call<OrderResult>('pay_order', { order_code: order.order_code });
+    const paidOrder = await shop.call<OrderResult>('pay_order', paymentFor(order));
     assert.equal(paidOrder.status, 'paid');
+    assert.partialDeepStrictEqual(paidOrder.items, [{ ...item, status: 'ready_to_download' }]);
+    assert.match(paidOrder.items[0]!.next_action, /get_file/);
+    assert.equal(paidOrder.parcel, null);
     assert.equal(paidOrder.downloads.length, 1);
-    assert.deepEqual(await shop.call('get_order', { order_code: order.order_code }), paidOrder);
+    assert.deepEqual(await shop.call('get_order', { purchase_code }), paidOrder);
+
+    // The buyer can get the content from the connector itself, as often as they ask.
+    for (let time = 1; time <= 3; time++) {
+      assert.deepEqual(await shop.call<FileResult>('get_file', { purchase_code, product_id: ebookId }), {
+        product_id: ebookId,
+        file_name: 'the-mending-hour.txt',
+        media_type: 'text/plain; charset=utf-8',
+        content: originalFile,
+      });
+    }
 
     const download = await fetch(paidOrder.downloads[0]!.url);
     assert.equal(download.status, 200);
     assert.equal(download.headers.get('content-type'), 'text/plain; charset=utf-8');
     assert.equal(download.headers.get('content-disposition'), 'attachment; filename="the-mending-hour.txt"');
-    const originalFile = await readFile(new URL('../database/sample-ebook.txt', import.meta.url), 'utf8');
     assert.equal(await download.text(), originalFile);
   });
 }
 
+test('a buyer gets a physical product, from find to receive', async (t) => {
+  const shop = await openTestShop(t, { secondsUntilReady: 1 });
+
+  const { products } = await shop.call<ProductsResult>('find_products');
+  const tin = products.find((product) => product.product_id === tinId);
+  assert.equal(tin?.type, 'physical');
+  assert.equal(tin.stock, 25);
+
+  const { purchase_code } = await shop.call<CartResult>('create_cart');
+  const cart = await shop.call<CartResult>('set_quantity', { purchase_code, product_id: tinId, quantity: 2 });
+  assert.equal(cart.total_euro_cents, 2 * tin.price_euro_cents);
+  assert.equal(cart.pickup_points.length, 3);
+  const pickup_point = cart.pickup_points[1]!;
+
+  const order = await shop.call<OrderResult>('checkout', {
+    purchase_code,
+    pickup_point_id: pickup_point.pickup_point_id,
+  });
+  assert.deepEqual(order.pickup_point, pickup_point);
+  assert.equal(order.total_euro_cents, 2 * tin.price_euro_cents);
+  assert.partialDeepStrictEqual(order.items, [
+    { product_id: tinId, type: 'physical', quantity: 2, price_euro_cents: tin.price_euro_cents, status: 'awaiting_payment' },
+  ]);
+  assert.equal(await stockOf(shop, tinId), 25, 'a checkout reserves nothing');
+
+  const paidOrder = await shop.call<OrderResult>('pay_order', paymentFor(order));
+  assert.equal(paidOrder.status, 'paid');
+  assert.equal(paidOrder.items[0]!.status, 'on_its_way');
+  assert.match(paidOrder.items[0]!.next_action, /ready_at.*collect_parcel/);
+  assert.deepEqual(paidOrder.downloads, []);
+  assert.equal(await stockOf(shop, tinId), 23);
+
+  const readyAt = paidOrder.parcel!.ready_at;
+  assert.ok((await shop.callAndFail('collect_parcel', { purchase_code })).includes(readyAt));
+
+  // Nothing runs in between: the status is different only because it is later.
+  await sleep(1100);
+  const readyOrder = await shop.call<OrderResult>('get_order', { purchase_code });
+  assert.equal(readyOrder.items[0]!.status, 'ready_for_pickup');
+  assert.match(readyOrder.items[0]!.next_action, /collect_parcel/);
+  assert.deepEqual(readyOrder.parcel, { ready_at: readyAt, collected_at: null });
+
+  const collected = await shop.call<OrderResult>('collect_parcel', { purchase_code });
+  assert.equal(collected.items[0]!.status, 'collected');
+  assert.ok(collected.parcel!.collected_at! >= readyAt);
+  assert.deepEqual(await shop.call('get_order', { purchase_code }), collected);
+});
+
+test('a buyer gets digital and physical products from one order', async (t) => {
+  const shop = await openTestShop(t, { secondsUntilReady: 0 });
+  const order = await placeOrder(shop, { [bowlId]: 1, [ebookId]: 1, [tinId]: 3 });
+  const { purchase_code } = order;
+  assert.equal(order.total_euro_cents, 6400 + 490 + 3 * 1850);
+
+  const paidOrder = await shop.call<OrderResult>('pay_order', paymentFor(order));
+  const statuses = (result: OrderResult) => Object.fromEntries(result.items.map((item) => [item.product_id, item.status]));
+  assert.deepEqual(statuses(paidOrder), {
+    [bowlId]: 'ready_for_pickup',
+    [ebookId]: 'ready_to_download',
+    [tinId]: 'ready_for_pickup',
+  });
+  assert.deepEqual([await stockOf(shop, bowlId), await stockOf(shop, tinId)], [0, 22]);
+  const payments = await shop.db.query('SELECT amount_euro_cents FROM payments');
+  assert.deepEqual(payments.rows, [{ amount_euro_cents: order.total_euro_cents }]);
+
+  const { content } = await shop.call<FileResult>('get_file', { purchase_code, product_id: ebookId });
+  assert.equal(content, originalFile);
+
+  // One parcel holds both physical products. The e-book has nothing to do with it.
+  const collected = await shop.call<OrderResult>('collect_parcel', { purchase_code });
+  assert.deepEqual(statuses(collected), {
+    [bowlId]: 'collected',
+    [ebookId]: 'ready_to_download',
+    [tinId]: 'collected',
+  });
+});
+
 test('a program can look at a download without fetching it', async (t) => {
   const shop = await openTestShop(t);
-  const { order_code } = await placeOrder(shop);
-  const { downloads } = await shop.call<OrderResult>('pay_order', { order_code });
+  const { downloads } = await placePaidOrder(shop);
   const url = downloads[0]!.url;
 
   const look = await fetch(url, { method: 'HEAD' });
@@ -62,106 +180,75 @@ test('a program can look at a download without fetching it', async (t) => {
 
 test('every tool refuses a field it does not know', async (t) => {
   const shop = await openTestShop(t);
-  const cart_code = await fillCart(shop);
-  const { order_code } = await placeOrder(shop);
-  const correctInput: Record<string, Record<string, string>> = {
-    find_products: {},
-    create_cart: {},
-    add_to_cart: { cart_code, product_id: ebookId },
-    checkout: { cart_code },
-    pay_order: { order_code },
-    get_order: { order_code },
+  const order = await placeOrder(shop);
+  const { purchase_code } = order;
+  const correctInput: Record<string, Record<string, unknown>> = {
+    set_quantity: { purchase_code, product_id: ebookId, quantity: 0 },
+    get_cart: { purchase_code },
+    checkout: { purchase_code },
+    pay_order: paymentFor(order),
+    get_order: { purchase_code },
+    get_file: { purchase_code, product_id: ebookId },
+    collect_parcel: { purchase_code },
   };
 
   const { tools } = await shop.client.listTools();
   for (const { name } of tools) {
-    const message = await shop.callAndFail(name, { ...correctInput[name], quantity: '3' });
-    assert.match(message, /Unrecognized key: "quantity"/);
+    const message = await shop.callAndFail(name, { ...correctInput[name], email: 'buyer@example.com' });
+    assert.match(message, /Unrecognized key: "email"/);
   }
 
   // The refused calls changed nothing.
-  assert.equal((await shop.call<OrderResult>('get_order', { order_code })).status, 'awaiting_payment');
-  assert.equal((await shop.db.query('SELECT 1 FROM orders')).rows.length, 1);
+  assert.deepEqual(await shop.call('get_order', { purchase_code }), order);
+  assert.equal(await countRows(shop, 'orders'), 1);
 });
 
 test('the tools explain themselves to a buyer who has no other help', async (t) => {
-  const shop = await openTestShop(t);
+  const shop = await openTestShop(t, { secondsUntilReady: 0 });
 
   const { tools } = await shop.client.listTools();
-  assert.deepEqual(
-    tools.map((tool) => tool.name),
-    ['find_products', 'create_cart', 'add_to_cart', 'checkout', 'pay_order', 'get_order'],
-  );
+  const instructions = shop.client.getInstructions() ?? '';
   for (const tool of tools) {
     assert.ok(tool.description, `${tool.name} has no description`);
-    assert.ok(shop.client.getInstructions()?.includes(tool.name), `the instructions do not mention ${tool.name}`);
+    assert.ok(instructions.includes(tool.name), `the instructions do not mention ${tool.name}`);
   }
+  assert.deepEqual(
+    tools.filter((tool) => tool.annotations?.readOnlyHint).map((tool) => tool.name),
+    ['find_products', 'get_cart', 'get_order', 'get_file'],
+  );
 
   // Each result names the tool that comes next.
-  const nextStep = async (tool: string, args?: Record<string, string>) =>
-    (await shop.call<{ next_step: string }>(tool, args)).next_step;
-  assert.match(await nextStep('find_products'), /create_cart/);
-  assert.match(await nextStep('create_cart'), /add_to_cart/);
-  const cart_code = await fillCart(shop);
-  assert.match(await nextStep('add_to_cart', { cart_code, product_id: ebookId }), /checkout/);
-  assert.match(await nextStep('checkout', { cart_code }), /pay_order/);
-  const { order_code } = await shop.call<OrderResult>('checkout', { cart_code });
-  assert.match(await nextStep('pay_order', { order_code }), /downloads/);
+  const { next_step: afterFind } = await shop.call<{ next_step: string }>('find_products');
+  assert.match(afterFind, /create_cart.*set_quantity/);
+  const emptyCart = await shop.call<CartResult>('create_cart');
+  assert.match(emptyCart.next_step, /Save the purchase_code.*cannot be recovered.*set_quantity/);
+  const cart = await fillCart(shop, { [ebookId]: 1, [tinId]: 1 });
+  assert.match(cart.next_step, /checkout.*pickup_point_id from pickup_points/);
+  const order = await placeOrder(shop, { [ebookId]: 1, [tinId]: 1 });
+  assert.match(order.next_step, /pay_order/);
+  for (const item of order.items) assert.match(item.next_action, /pay_order/);
+  const paidOrder = await shop.call<OrderResult>('pay_order', paymentFor(order));
+  assert.match(paidOrder.next_step, /next_action of each item/);
+
+  // What a buyer must know before paying is in every place they may look at first.
+  const payOrder = tools.find((tool) => tool.name === 'pay_order');
+  for (const text of [instructions, payOrder?.description, order.notices.join(' ')]) {
+    assert.match(text ?? '', /Tax and delivery are included.*cannot be cancelled.*cannot be recovered/);
+  }
 });
 
-test('a cart holds the e-book once, however often it is added', async (t) => {
+test('an order keeps its names and prices when the catalog changes', async (t) => {
   const shop = await openTestShop(t);
-  const cart_code = await fillCart(shop);
+  const order = await placeOrder(shop, { [tinId]: 2 });
 
-  const cart = await shop.call<CartResult>('add_to_cart', { cart_code, product_id: ebookId });
-
-  assert.equal(cart.items.length, 1);
-  assert.equal(cart.total_euro_cents, 490);
-});
-
-test('an unknown product cannot be added to a cart', async (t) => {
-  const shop = await openTestShop(t);
-  const { cart_code } = await shop.call<CartResult>('create_cart');
-
-  const message = await shop.callAndFail('add_to_cart', { cart_code, product_id: 'no-such-product' });
-
-  assert.match(message, /find_products/);
-});
-
-test('an empty cart cannot be checked out', async (t) => {
-  const shop = await openTestShop(t);
-  const { cart_code } = await shop.call<CartResult>('create_cart');
-
-  const message = await shop.callAndFail('checkout', { cart_code });
-
-  assert.match(message, /cart is empty.*add_to_cart/);
-  // The failed attempt left nothing behind: the same cart can still be filled and ordered.
-  await shop.call('add_to_cart', { cart_code, product_id: ebookId });
-  const order = await shop.call<OrderResult>('checkout', { cart_code });
-  assert.equal(order.items.length, 1);
-});
-
-test('a cart that is checked out can no longer change', async (t) => {
-  const shop = await openTestShop(t);
-  const cart_code = await fillCart(shop);
-  await shop.call('checkout', { cart_code });
-
-  const message = await shop.callAndFail('add_to_cart', { cart_code, product_id: ebookId });
-
-  assert.match(message, /already checked out/);
-});
-
-test('an order keeps its name and price when the catalog changes', async (t) => {
-  const shop = await openTestShop(t);
-  const order = await placeOrder(shop);
-
-  await shop.db.query(`UPDATE products SET price_euro_cents = 990, name = 'New name'`);
+  await shop.db.query(`UPDATE products SET price_euro_cents = 9900, name = 'New name'`);
   const { products } = await shop.call<ProductsResult>('find_products');
-  assert.equal(products[0]?.price_euro_cents, 990);
+  assert.equal(products[0]?.price_euro_cents, 9900);
 
-  const paidOrder = await shop.call<OrderResult>('pay_order', { order_code: order.order_code });
-  assert.deepEqual(paidOrder.items, order.items);
-  assert.equal(paidOrder.total_euro_cents, 490);
+  const paidOrder = await shop.call<OrderResult>('pay_order', paymentFor(order));
+  assert.equal(paidOrder.items[0]!.product_name, 'Sewing Tin');
+  assert.equal(paidOrder.items[0]!.price_euro_cents, 1850);
+  assert.equal(paidOrder.total_euro_cents, 3700);
   const payments = await shop.db.query('SELECT amount_euro_cents FROM payments');
-  assert.deepEqual(payments.rows, [{ amount_euro_cents: 490 }]);
+  assert.deepEqual(payments.rows, [{ amount_euro_cents: 3700 }]);
 });

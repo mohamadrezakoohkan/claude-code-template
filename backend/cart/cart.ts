@@ -1,76 +1,132 @@
+import { randomBytes } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { inTransaction } from '../../database/connection.ts';
 import { BuyerError } from '../buyer-error.ts';
-import { newPrivateCode } from '../private-code.ts';
+import { findProduct, type ProductType } from '../catalog/products.ts';
+
+/** One product in a cart or an order. The price is for one piece. */
+export type Item = {
+  product_id: string;
+  product_name: string;
+  type: ProductType;
+  quantity: number;
+  price_euro_cents: number;
+};
 
 export type Cart = {
-  cart_code: string;
-  items: { product_id: string; product_name: string; price_euro_cents: number }[];
+  purchase_code: string;
+  is_paid: boolean;
+  items: Item[];
   total_euro_cents: number;
 };
 
-/** Returns the code of a new, empty cart. */
+type CartState = {
+  id: string;
+  /** Goes up each time the content of the cart changes. */
+  version: number;
+  is_paid: boolean;
+};
+
+/**
+ * Returns the code of a new, empty cart. Nobody can guess it (128 random bits), and it is the only key
+ * to the cart and to the order the cart becomes.
+ */
 export async function createCart(db: Pool): Promise<string> {
-  const cartCode = newPrivateCode('cart');
-  await db.query('INSERT INTO carts (code) VALUES ($1)', [cartCode]);
-  return cartCode;
+  const purchaseCode = `purchase_${randomBytes(16).toString('hex')}`;
+  await db.query('INSERT INTO carts (code) VALUES ($1)', [purchaseCode]);
+  return purchaseCode;
 }
 
-/** Adding a product that is already in the cart changes nothing: a cart holds a digital product once. */
-export async function addToCart(db: Pool, cartCode: string, productId: string): Promise<void> {
+/** Sets how many of a product the cart holds. 0 removes the product. */
+export async function setQuantity(db: Pool, purchaseCode: string, productId: string, quantity: number): Promise<void> {
   await inTransaction(db, async (transaction) => {
-    const cartId = await lockCart(transaction, cartCode);
+    const cart = await lockUnpaidCart(transaction, purchaseCode);
 
-    const order = await transaction.query('SELECT 1 FROM orders WHERE cart_id = $1', [cartId]);
-    if (order.rows.length > 0) {
+    const product = await findProduct(transaction, productId);
+    if (product.stock === null && quantity > 1) {
+      throw new BuyerError(`"${product.name}" is a digital product, so one is enough. Use quantity 1, or 0 to remove it.`);
+    }
+    if (product.stock !== null && quantity > product.stock) {
       throw new BuyerError(
-        'This cart is already checked out, so nothing can be added to it. ' +
-          'Call checkout with this cart_code to see its order, or call create_cart to buy something else.',
+        `"${product.name}" has only ${product.stock} left. The cart was not changed. ` +
+          `Use a quantity from 0 to ${product.stock}; 0 removes the product.`,
       );
     }
 
-    const product = await transaction.query('SELECT 1 FROM products WHERE id = $1', [productId]);
-    if (product.rows.length === 0) {
-      throw new BuyerError('No product has this product_id. Call find_products to see the product_id of every product.');
+    const change =
+      quantity === 0
+        ? await transaction.query('DELETE FROM cart_items WHERE cart_id = $1 AND product_id = $2', [cart.id, productId])
+        : await transaction.query(
+            `INSERT INTO cart_items (cart_id, product_id, quantity) VALUES ($1, $2, $3)
+             ON CONFLICT (cart_id, product_id) DO UPDATE SET quantity = excluded.quantity
+             WHERE cart_items.quantity <> excluded.quantity`,
+            [cart.id, productId, quantity],
+          );
+    // Repeating a call changes no row. Then the last checkout still matches the cart and can be paid.
+    if (change.rowCount !== 0) {
+      await transaction.query('UPDATE carts SET version = version + 1 WHERE id = $1', [cart.id]);
     }
-
-    await transaction.query(
-      'INSERT INTO cart_items (cart_id, product_id) VALUES ($1, $2) ON CONFLICT (cart_id, product_id) DO NOTHING',
-      [cartId, productId],
-    );
   });
 }
 
-/** Shows the cart with today's catalog prices. They become fixed when the cart is checked out. */
-export async function getCart(db: Pool, cartCode: string): Promise<Cart> {
-  const cart = await db.query<{ id: string }>('SELECT id FROM carts WHERE code = $1', [cartCode]);
-  if (!cart.rows[0]) throw unknownCart();
-
-  const items = await db.query<Cart['items'][number]>(
-    `SELECT products.id AS product_id, products.name AS product_name, products.price_euro_cents
+/** Shows the cart with today's catalog prices. They are copied to the order when the cart is checked out. */
+export async function getCart(db: Pool | PoolClient, purchaseCode: string): Promise<Cart> {
+  const cart = await findCart(db, purchaseCode);
+  const items = await db.query<Item>(
+    `SELECT products.id AS product_id, products.name AS product_name, products.type,
+       cart_items.quantity, products.price_euro_cents
      FROM cart_items
      JOIN products ON products.id = cart_items.product_id
      WHERE cart_items.cart_id = $1
      ORDER BY products.name`,
-    [cart.rows[0].id],
+    [cart.id],
   );
   return {
-    cart_code: cartCode,
+    purchase_code: purchaseCode,
+    is_paid: cart.is_paid,
     items: items.rows,
-    total_euro_cents: items.rows.reduce((total, item) => total + item.price_euro_cents, 0),
+    total_euro_cents: totalOf(items.rows),
   };
 }
 
-/**
- * Finds a cart by its code and makes every other request for the same cart wait until this
- * transaction ends. Use it before changing a cart or turning it into an order.
- */
-export async function lockCart(transaction: PoolClient, cartCode: string): Promise<string> {
-  const cart = await transaction.query<{ id: string }>('SELECT id FROM carts WHERE code = $1 FOR UPDATE', [cartCode]);
-  if (!cart.rows[0]) throw unknownCart();
-  return cart.rows[0].id;
+/** Nothing is added to the sum of the items: the prices include tax and delivery. */
+export function totalOf(items: Item[]): number {
+  return items.reduce((total, item) => total + item.price_euro_cents * item.quantity, 0);
 }
 
-function unknownCart(): BuyerError {
-  return new BuyerError('No cart has this cart_code. Check the code, or call create_cart to start a new cart.');
+export async function findCart(db: Pool | PoolClient, purchaseCode: string): Promise<CartState> {
+  const cart = await db.query<CartState>(
+    `SELECT id, version, EXISTS (
+       SELECT 1 FROM orders JOIN payments ON payments.order_id = orders.id WHERE orders.cart_id = carts.id
+     ) AS is_paid
+     FROM carts
+     WHERE code = $1`,
+    [purchaseCode],
+  );
+  if (!cart.rows[0]) {
+    throw new BuyerError('No cart or order has this purchase_code. Check the code, or call create_cart to start a new cart.');
+  }
+  return cart.rows[0];
+}
+
+/**
+ * Makes every other cart change, checkout and payment with the same code wait until this transaction
+ * ends. Each of them starts here, so they always happen one after the other.
+ */
+export async function lockCart(transaction: PoolClient, purchaseCode: string): Promise<CartState> {
+  await transaction.query('SELECT 1 FROM carts WHERE code = $1 FOR UPDATE', [purchaseCode]);
+  // Read the cart only now: while this request waited, another one may have changed or paid it.
+  return findCart(transaction, purchaseCode);
+}
+
+/** Use this before any change that is no longer allowed after payment. */
+export async function lockUnpaidCart(transaction: PoolClient, purchaseCode: string): Promise<CartState> {
+  const cart = await lockCart(transaction, purchaseCode);
+  if (cart.is_paid) {
+    throw new BuyerError(
+      'This purchase is already paid, so it can no longer change. ' +
+        'Call get_order to see it, or create_cart to buy something else.',
+    );
+  }
+  return cart;
 }

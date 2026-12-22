@@ -1,63 +1,109 @@
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { inTransaction } from '../../database/connection.ts';
 import { BuyerError } from '../buyer-error.ts';
-import { lockCart } from '../cart/cart.ts';
-import { newPrivateCode } from '../private-code.ts';
+import { findCart, getCart, type Item, lockUnpaidCart, totalOf } from '../cart/cart.ts';
+import { refuseMissingStock } from '../catalog/products.ts';
+import { needsPickupPoint } from '../delivery/pickup-points.ts';
 
 export type Order = {
-  order_code: string;
+  purchase_code: string;
+  /** Goes up with each checkout of the same cart. */
+  checkout_number: number;
   status: 'awaiting_payment' | 'paid';
-  items: { product_id: string; product_name: string; price_euro_cents: number }[];
+  /** True when the cart is no longer what was checked out. Then the order cannot be paid. */
+  cart_has_changed: boolean;
+  pickup_point_id: string | null;
+  items: Item[];
   total_euro_cents: number;
 };
 
-/** Turns a cart into an order and returns the order's code. Repeating it returns the same order. */
-export async function checkout(db: Pool, cartCode: string): Promise<string> {
-  return inTransaction(db, async (transaction) => {
-    const cartId = await lockCart(transaction, cartCode);
+/**
+ * Turns the cart, as it is now, into its order. A cart has one order, so checking out again replaces what
+ * the order held. It only checks the stock: the payment takes it.
+ */
+export async function checkout(db: Pool, purchaseCode: string, pickupPointId?: string): Promise<void> {
+  await inTransaction(db, async (transaction) => {
+    const cart = await lockUnpaidCart(transaction, purchaseCode);
+    const { items } = await getCart(transaction, purchaseCode);
+    if (items.length === 0) {
+      throw new BuyerError('This cart is empty, so there is nothing to check out. Call set_quantity first.');
+    }
+    await refuseMissingStock(transaction, items);
 
-    const existingOrder = await transaction.query<{ code: string }>('SELECT code FROM orders WHERE cart_id = $1', [cartId]);
-    if (existingOrder.rows[0]) return existingOrder.rows[0].code;
+    if (needsPickupPoint(items) && !pickupPointId) {
+      throw new BuyerError(
+        'This cart holds a physical product, so checkout needs a pickup_point_id. Call get_cart to see the pickup_points.',
+      );
+    }
+    if (!needsPickupPoint(items) && pickupPointId) {
+      throw new BuyerError(
+        'This cart holds no physical product, so there is nothing to pick up. Call checkout without pickup_point_id.',
+      );
+    }
 
-    const orderCode = newPrivateCode('order');
     const order = await transaction.query<{ id: string }>(
-      'INSERT INTO orders (code, cart_id) VALUES ($1, $2) RETURNING id',
-      [orderCode, cartId],
+      `INSERT INTO orders (cart_id, cart_version, pickup_point_id) VALUES ($1, $2, $3)
+       ON CONFLICT (cart_id) DO UPDATE SET
+         cart_version = excluded.cart_version,
+         pickup_point_id = excluded.pickup_point_id,
+         checkout_number = orders.checkout_number + 1
+       RETURNING id`,
+      [cart.id, cart.version, pickupPointId],
     );
-    const items = await transaction.query(
-      `INSERT INTO order_items (order_id, product_id, product_name, price_euro_cents)
-       SELECT $1, products.id, products.name, products.price_euro_cents
+    const orderId = order.rows[0]!.id;
+    await transaction.query('DELETE FROM order_items WHERE order_id = $1', [orderId]);
+    await transaction.query(
+      `INSERT INTO order_items (order_id, product_id, product_name, quantity, price_euro_cents)
+       SELECT $1, products.id, products.name, cart_items.quantity, products.price_euro_cents
        FROM cart_items
        JOIN products ON products.id = cart_items.product_id
        WHERE cart_items.cart_id = $2`,
-      [order.rows[0]!.id, cartId],
+      [orderId, cart.id],
     );
-    if (items.rowCount === 0) {
-      throw new BuyerError('This cart is empty, so there is nothing to check out. Call add_to_cart first.');
-    }
-    return orderCode;
   });
 }
 
-export async function getOrder(db: Pool, orderCode: string): Promise<Order> {
-  const order = await db.query<{ id: string; is_paid: boolean }>(
-    `SELECT id, EXISTS (SELECT 1 FROM payments WHERE payments.order_id = orders.id) AS is_paid
-     FROM orders
-     WHERE code = $1`,
-    [orderCode],
+type OrderRow = Item & {
+  checkout_number: number;
+  pickup_point_id: string | null;
+  cart_has_changed: boolean;
+  is_paid: boolean;
+};
+
+export async function getOrder(db: Pool | PoolClient, purchaseCode: string): Promise<Order> {
+  // One query, so that the items and the checkout_number always belong to the same checkout.
+  const rows = await db.query<OrderRow>(
+    `SELECT orders.checkout_number, orders.pickup_point_id, orders.cart_version <> carts.version AS cart_has_changed,
+       EXISTS (SELECT 1 FROM payments WHERE payments.order_id = orders.id) AS is_paid,
+       order_items.product_id, order_items.product_name, products.type, order_items.quantity, order_items.price_euro_cents
+     FROM carts
+     JOIN orders ON orders.cart_id = carts.id
+     JOIN order_items ON order_items.order_id = orders.id
+     JOIN products ON products.id = order_items.product_id
+     WHERE carts.code = $1
+     ORDER BY order_items.product_name`,
+    [purchaseCode],
   );
-  if (!order.rows[0]) {
-    throw new BuyerError('No order has this order_code. Check the code, or call checkout with your cart_code to get it again.');
+  const order = rows.rows[0];
+  if (!order) {
+    await findCart(db, purchaseCode); // refuses a wrong code
+    throw new BuyerError('This cart is not checked out yet, so it has no order. Call checkout first.');
   }
 
-  const items = await db.query<Order['items'][number]>(
-    'SELECT product_id, product_name, price_euro_cents FROM order_items WHERE order_id = $1 ORDER BY product_name',
-    [order.rows[0].id],
-  );
+  const items = rows.rows.map(({ product_id, product_name, type, quantity, price_euro_cents }) => ({
+    product_id,
+    product_name,
+    type,
+    quantity,
+    price_euro_cents,
+  }));
   return {
-    order_code: orderCode,
-    status: order.rows[0].is_paid ? 'paid' : 'awaiting_payment',
-    items: items.rows,
-    total_euro_cents: items.rows.reduce((total, item) => total + item.price_euro_cents, 0),
+    purchase_code: purchaseCode,
+    checkout_number: order.checkout_number,
+    status: order.is_paid ? 'paid' : 'awaiting_payment',
+    cart_has_changed: order.cart_has_changed,
+    pickup_point_id: order.pickup_point_id,
+    items,
+    total_euro_cents: totalOf(items),
   };
 }

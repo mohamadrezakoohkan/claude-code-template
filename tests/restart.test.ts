@@ -4,20 +4,28 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { inTransaction } from '../database/connection.ts';
 import { addSampleProducts } from '../database/sample-products.ts';
 import { applyTableDefinitions } from '../database/tables.ts';
-import { createEmptyDatabase, openTestShop, type OrderResult, placeOrder, undoWhenTestEnds, waitForBlockedRequests } from './test-shop.ts';
+import {
+  bowlId,
+  createEmptyDatabase,
+  openTestShop,
+  placePaidOrder,
+  undoWhenTestEnds,
+  waitForBlockedRequests,
+} from './test-shop.ts';
 
-test('starting the shop again keeps every order and price', async (t) => {
+test('starting the shop again keeps every order, price and stock', async (t) => {
   const shop = await openTestShop(t);
-  const { order_code } = await placeOrder(shop);
-  const paidOrder = await shop.call<OrderResult>('pay_order', { order_code });
-  await shop.db.query('UPDATE products SET price_euro_cents = 990');
+  const paidOrder = await placePaidOrder(shop, { [bowlId]: 1 });
+  await shop.db.query(`UPDATE products SET price_euro_cents = 990, name = 'New name', description = 'New'`);
+  const allProducts = async () => (await shop.db.query('SELECT * FROM products ORDER BY id')).rows;
+  const productsBefore = await allProducts();
+  assert.equal(productsBefore.find((product) => product.id === bowlId).stock, 0);
 
   await applyTableDefinitions(shop.db);
   await addSampleProducts(shop.db);
 
-  assert.deepEqual(await shop.call('get_order', { order_code }), paidOrder);
-  const products = await shop.db.query('SELECT price_euro_cents FROM products');
-  assert.deepEqual(products.rows, [{ price_euro_cents: 990 }]);
+  assert.deepEqual(await allProducts(), productsBefore);
+  assert.deepEqual(await shop.call('get_order', { purchase_code: paidOrder.purchase_code }), paidOrder);
 });
 
 test('two shops that start at once on a new database both start', async (t) => {

@@ -9,35 +9,66 @@ import { connectToDatabase, localDatabase } from '../database/connection.ts';
 import { addSampleProducts } from '../database/sample-products.ts';
 import { applyTableDefinitions } from '../database/tables.ts';
 
+// The sample products. The shop starts with 25 sewing tins and a single bowl.
 export const ebookId = 'the-mending-hour';
+export const tinId = 'sewing-tin';
+export const bowlId = 'repaired-stoneware-bowl';
+
+export type Item = {
+  product_id: string;
+  product_name: string;
+  type: 'digital' | 'physical';
+  quantity: number;
+  price_euro_cents: number;
+};
+
+type PickupPoint = { pickup_point_id: string; name: string; address: string };
 
 export type CartResult = {
-  cart_code: string;
-  items: { product_id: string; product_name: string; price_euro_cents: number }[];
+  purchase_code: string;
+  items: Item[];
   total_euro_cents: number;
+  pickup_points: PickupPoint[];
+  next_step: string;
 };
 
-export type OrderResult = Omit<CartResult, 'cart_code'> & {
-  order_code: string;
+export type OrderResult = {
+  purchase_code: string;
+  checkout_number: number;
   status: 'awaiting_payment' | 'paid';
+  items: (Item & { status: string; next_action: string })[];
+  total_euro_cents: number;
+  pickup_point: PickupPoint | null;
+  parcel: { ready_at: string; collected_at: string | null } | null;
   downloads: { product_id: string; file_name: string; url: string }[];
+  notices: string[];
+  next_step: string;
 };
+
+/** Either the result of a tool, or the message the buyer sees when it is refused. */
+type Attempt<Result> = { result: Result; refusal?: undefined } | { result?: undefined; refusal: string };
 
 export type TestShop = {
   /** Direct access to this shop's own database, to change prices or count what was saved. */
   db: Pool;
   client: Client;
   mcpUrl: string;
+  /** Calls a tool that may succeed or be refused. */
+  attempt: <Result>(tool: string, args?: Record<string, unknown>) => Promise<Attempt<Result>>;
   /** Calls a tool that must succeed. */
-  call: <Result>(tool: string, args?: Record<string, string>) => Promise<Result>;
+  call: <Result>(tool: string, args?: Record<string, unknown>) => Promise<Result>;
   /** Calls a tool that must fail, and returns the message the buyer sees. */
-  callAndFail: (tool: string, args?: Record<string, string>) => Promise<string>;
+  callAndFail: (tool: string, args?: Record<string, unknown>) => Promise<string>;
 };
 
 type ShopOptions = {
   protocol?: 'legacy' | 'auto';
   /** How long the shop waits for its database. Tests of that limit make it short. */
   databaseTimeLimitMs?: number;
+  /** How long after payment a parcel is ready. Without it, as long as in the real shop. */
+  secondsUntilReady?: number;
+  /** Fills the database before the shop starts, as if an older version of the shop had used it. */
+  prepareDatabase?: (db: Pool) => Promise<void>;
 };
 
 /**
@@ -47,10 +78,11 @@ type ShopOptions = {
 export async function openTestShop(t: TestContext, options: ShopOptions = {}): Promise<TestShop> {
   const undoSteps = undoWhenTestEnds(t);
   const db = await createEmptyDatabase(undoSteps, options.databaseTimeLimitMs);
+  await options.prepareDatabase?.(db);
   await applyTableDefinitions(db);
   await addSampleProducts(db);
 
-  const connector = await startConnector(db, 0);
+  const connector = await startConnector(db, 0, options.secondsUntilReady);
   undoSteps.push(() => connector.stop());
 
   const client = new Client(
@@ -60,36 +92,66 @@ export async function openTestShop(t: TestContext, options: ShopOptions = {}): P
   await client.connect(new StreamableHTTPClientTransport(new URL(connector.mcpUrl)));
   undoSteps.push(() => client.close());
 
+  async function attempt<Result>(tool: string, args: Record<string, unknown> = {}): Promise<Attempt<Result>> {
+    const answer = await client.callTool({ name: tool, arguments: args });
+    if (!answer.isError) return { result: answer.structuredContent as Result };
+    assert.equal(answer.structuredContent, undefined);
+    const [message] = answer.content;
+    assert.equal(message?.type, 'text');
+    return { refusal: message.text };
+  }
+
   return {
     db,
     client,
     mcpUrl: connector.mcpUrl,
-    async call<Result>(tool: string, args: Record<string, string> = {}) {
-      const result = await client.callTool({ name: tool, arguments: args });
-      assert.ok(!result.isError, `${tool} failed: ${JSON.stringify(result.content)}`);
-      return result.structuredContent as Result;
+    attempt,
+    async call<Result>(tool: string, args?: Record<string, unknown>) {
+      const { result, refusal } = await attempt<Result>(tool, args);
+      assert.equal(refusal, undefined, `${tool} should have succeeded`);
+      return result as Result;
     },
-    async callAndFail(tool, args = {}) {
-      const result = await client.callTool({ name: tool, arguments: args });
-      assert.equal(result.isError, true, `${tool} should have failed`);
-      assert.equal(result.structuredContent, undefined);
-      const [message] = result.content;
-      assert.equal(message?.type, 'text');
-      return message.text;
+    async callAndFail(tool, args) {
+      const { refusal } = await attempt(tool, args);
+      assert.ok(refusal, `${tool} should have failed`);
+      return refusal;
     },
   };
 }
 
-/** Puts the e-book in a new cart. */
-export async function fillCart(shop: TestShop): Promise<string> {
-  const { cart_code } = await shop.call<CartResult>('create_cart');
-  await shop.call('add_to_cart', { cart_code, product_id: ebookId });
-  return cart_code;
+type Quantities = Record<string, number>;
+
+/** Makes a new cart that holds these products. */
+export async function fillCart(shop: TestShop, quantities: Quantities = { [ebookId]: 1 }): Promise<CartResult> {
+  let cart = await shop.call<CartResult>('create_cart');
+  for (const [product_id, quantity] of Object.entries(quantities)) {
+    cart = await shop.call<CartResult>('set_quantity', { purchase_code: cart.purchase_code, product_id, quantity });
+  }
+  return cart;
 }
 
-/** Orders the e-book without paying for it. */
-export async function placeOrder(shop: TestShop): Promise<OrderResult> {
-  return shop.call<OrderResult>('checkout', { cart_code: await fillCart(shop) });
+/** Orders these products without paying for them, at the first pickup point if one is needed. */
+export async function placeOrder(shop: TestShop, quantities?: Quantities): Promise<OrderResult> {
+  const { purchase_code, pickup_points } = await fillCart(shop, quantities);
+  const pickup_point_id = pickup_points[0]?.pickup_point_id;
+  return shop.call<OrderResult>('checkout', { purchase_code, pickup_point_id });
+}
+
+/** What pay_order needs to pay for what this order shows. */
+export function paymentFor(order: OrderResult) {
+  return { purchase_code: order.purchase_code, checkout_number: order.checkout_number };
+}
+
+export async function placePaidOrder(shop: TestShop, quantities?: Quantities): Promise<OrderResult> {
+  return shop.call<OrderResult>('pay_order', paymentFor(await placeOrder(shop, quantities)));
+}
+
+export async function stockOf(shop: TestShop, productId: string): Promise<number> {
+  return (await shop.db.query('SELECT stock FROM products WHERE id = $1', [productId])).rows[0].stock;
+}
+
+export async function countRows(shop: TestShop, table: 'orders' | 'order_items' | 'payments'): Promise<number> {
+  return (await shop.db.query(`SELECT 1 FROM ${table}`)).rows.length;
 }
 
 type UndoSteps = (() => Promise<unknown>)[];
@@ -116,24 +178,26 @@ export async function createEmptyDatabase(undoSteps: UndoSteps, timeLimitMs?: nu
 }
 
 /**
- * Sends the same call twice so that both are certainly in progress at once: the row they need is
- * locked until both are waiting for it.
+ * Sends calls so that all of them are in progress at once. The row they need is locked, so each call
+ * arrives while the ones before it are still waiting. A call that does not wait simply finishes.
  */
-export async function callTwiceAtOnce<Result>(
+export async function callAtOnce<Result>(
   shop: TestShop,
-  tool: string,
-  args: Record<string, string>,
   rowTheyNeed: LockableRow,
-): Promise<[Result, Result]> {
-  const calls = await whileLocked(shop.db, rowTheyNeed, async () => {
-    const twoCalls = [shop.call<Result>(tool, args), shop.call<Result>(tool, args)] as const;
-    await waitForBlockedRequests(shop.db, 2);
-    return twoCalls;
+  calls: { tool: string; args: Record<string, unknown> }[],
+): Promise<Attempt<Result>[]> {
+  const attempts: Promise<Attempt<Result>>[] = [];
+  await whileLocked(shop.db, rowTheyNeed, async () => {
+    for (const { tool, args } of calls) {
+      const attempt = shop.attempt<Result>(tool, args);
+      attempts.push(attempt);
+      await Promise.race([waitForBlockedRequests(shop.db, attempts.length), attempt]);
+    }
   });
-  return Promise.all(calls);
+  return Promise.all(attempts);
 }
 
-type LockableRow = { table: 'carts' | 'orders'; code: string } | { table: 'products'; id: string };
+type LockableRow = { table: 'carts'; code: string } | { table: 'products'; id: string };
 
 /** Runs the steps while one row is locked. Every request that needs the row waits until they are done. */
 export async function whileLocked<Result>(db: Pool, row: LockableRow, steps: () => Promise<Result>): Promise<Result> {

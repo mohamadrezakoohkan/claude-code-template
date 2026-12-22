@@ -1,121 +1,109 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  callTwiceAtOnce,
+  callAtOnce,
+  countRows,
   ebookId,
   fillCart,
   openTestShop,
   type OrderResult,
+  paymentFor,
   placeOrder,
-  type TestShop,
-  waitForBlockedRequests,
-  whileLocked,
+  placePaidOrder,
+  stockOf,
+  tinId,
 } from './test-shop.ts';
 
-async function countRows(shop: TestShop, table: 'orders' | 'order_items' | 'payments'): Promise<number> {
-  return (await shop.db.query(`SELECT 1 FROM ${table}`)).rows.length;
-}
-
-test('repeating checkout returns the same order', async (t) => {
+test('repeating checkout keeps one order, which shows the same', async (t) => {
   const shop = await openTestShop(t);
-  const cart_code = await fillCart(shop);
+  const { purchase_code } = await fillCart(shop);
 
-  const first = await shop.call<OrderResult>('checkout', { cart_code });
-  const second = await shop.call<OrderResult>('checkout', { cart_code });
+  const first = await shop.call<OrderResult>('checkout', { purchase_code });
+  const second = await shop.call<OrderResult>('checkout', { purchase_code });
 
-  assert.deepEqual(second, first);
-  assert.equal(await countRows(shop, 'orders'), 1);
-});
-
-test('two checkouts at once make one order', async (t) => {
-  const shop = await openTestShop(t);
-  const cart_code = await fillCart(shop);
-
-  const [first, second] = await callTwiceAtOnce<OrderResult>(
-    shop,
-    'checkout',
-    { cart_code },
-    { table: 'carts', code: cart_code },
-  );
-
-  assert.deepEqual(second, first);
+  assert.deepEqual(second, { ...first, checkout_number: first.checkout_number + 1 });
   assert.equal(await countRows(shop, 'orders'), 1);
   assert.equal(await countRows(shop, 'order_items'), 1);
 });
 
+test('two checkouts at once make one order', async (t) => {
+  const shop = await openTestShop(t);
+  const { purchase_code } = await fillCart(shop);
+  const checkout = { tool: 'checkout', args: { purchase_code } };
+
+  const checkouts = await callAtOnce(shop, { table: 'carts', code: purchase_code }, [checkout, checkout]);
+
+  for (const { refusal } of checkouts) assert.equal(refusal, undefined);
+  assert.equal(await countRows(shop, 'orders'), 1);
+  assert.equal(await countRows(shop, 'order_items'), 1);
+  const order = await shop.call<OrderResult>('get_order', { purchase_code });
+  assert.equal(order.checkout_number, 2);
+  assert.equal((await shop.call<OrderResult>('pay_order', paymentFor(order))).status, 'paid');
+});
+
 // Whichever call comes first is held up halfway, by locking the product it is busy with. Then the other one arrives.
-for (const first of ['add_to_cart', 'checkout'] as const) {
-  test(`a cart and its order hold the same products when ${first} is overtaken`, async (t) => {
+for (const first of ['set_quantity', 'checkout'] as const) {
+  test(`an order that can be paid holds the same products as its cart when ${first} is overtaken`, async (t) => {
     const shop = await openTestShop(t);
-    const cart_code = await fillCart(shop);
+    const { purchase_code } = await fillCart(shop);
     await shop.db.query(
-      `INSERT INTO products (id, name, description, price_euro_cents) VALUES ('second-book', 'Second book', '', 100)`,
+      `INSERT INTO products (id, name, description, type, price_euro_cents)
+       VALUES ('second-book', 'Second book', '', 'digital', 100)`,
     );
-    const calls = {
-      add_to_cart: { args: { cart_code, product_id: 'second-book' }, busyWith: 'second-book' },
-      checkout: { args: { cart_code }, busyWith: ebookId },
-    };
-    const second = first === 'checkout' ? 'add_to_cart' : 'checkout';
-    const send = (tool: 'add_to_cart' | 'checkout') =>
-      shop.client.callTool({ name: tool, arguments: calls[tool].args });
+    const setQuantity = { tool: 'set_quantity', args: { purchase_code, product_id: 'second-book', quantity: 1 } };
+    const checkout = { tool: 'checkout', args: { purchase_code } };
 
-    const bothCalls = await whileLocked(shop.db, { table: 'products', id: calls[first].busyWith }, async () => {
-      const firstCall = send(first);
-      await waitForBlockedRequests(shop.db, 1);
-      const secondCall = send(second);
-      // The second call must wait for the first one. If it does not, it finishes and the check below fails.
-      await Promise.race([waitForBlockedRequests(shop.db, 2), secondCall]);
-      return [firstCall, secondCall];
-    });
-    await Promise.all(bothCalls);
+    const calls = await callAtOnce(
+      shop,
+      { table: 'products', id: first === 'set_quantity' ? 'second-book' : ebookId },
+      first === 'set_quantity' ? [setQuantity, checkout] : [checkout, setQuantity],
+    );
+    for (const { refusal } of calls) assert.equal(refusal, undefined);
 
-    const inCart = await shop.db.query('SELECT product_id FROM cart_items ORDER BY product_id');
-    const inOrder = await shop.db.query('SELECT product_id FROM order_items ORDER BY product_id');
-    assert.deepEqual(inOrder.rows, inCart.rows);
-    assert.equal(inOrder.rows.length, first === 'add_to_cart' ? 2 : 1);
+    const order = await shop.call<OrderResult>('get_order', { purchase_code });
+    const payment = await shop.attempt<OrderResult>('pay_order', paymentFor(order));
+    if (first === 'set_quantity') assert.equal(payment.result?.items.length, 2);
+    else assert.match(payment.refusal ?? '', /cart changed/);
   });
 }
 
-test('repeating payment pays once', async (t) => {
+test('repeating payment pays once and takes the stock once', async (t) => {
   const shop = await openTestShop(t);
-  const { order_code } = await placeOrder(shop);
+  const order = await placeOrder(shop, { [tinId]: 2 });
 
-  const first = await shop.call<OrderResult>('pay_order', { order_code });
-  const second = await shop.call<OrderResult>('pay_order', { order_code });
+  const first = await shop.call<OrderResult>('pay_order', paymentFor(order));
+  const second = await shop.call<OrderResult>('pay_order', paymentFor(order));
 
   assert.equal(first.status, 'paid');
   assert.deepEqual(second, first);
   assert.equal(await countRows(shop, 'payments'), 1);
+  assert.equal(await stockOf(shop, tinId), 23);
 });
 
-test('two payments at once pay once', async (t) => {
+test('two payments of the same order at once pay once and take the stock once', async (t) => {
   const shop = await openTestShop(t);
-  const { order_code } = await placeOrder(shop);
+  const order = await placeOrder(shop, { [tinId]: 2 });
+  const payment = { tool: 'pay_order', args: paymentFor(order) };
 
-  const [first, second] = await callTwiceAtOnce<OrderResult>(
+  const [first, second] = await callAtOnce<OrderResult>(
     shop,
-    'pay_order',
-    { order_code },
-    { table: 'orders', code: order_code },
+    { table: 'carts', code: order.purchase_code },
+    [payment, payment],
   );
 
-  assert.equal(first.status, 'paid');
+  assert.equal(first!.result?.status, 'paid');
   assert.deepEqual(second, first);
   assert.equal(await countRows(shop, 'payments'), 1);
+  assert.equal(await stockOf(shop, tinId), 23);
 });
 
 test('many buyers at once each get their own order and file', async (t) => {
   const shop = await openTestShop(t);
 
   // More buyers than the shop has database connections, so some must wait for their turn.
-  const orders = await Promise.all(
-    Array.from({ length: 50 }, async () => {
-      const { order_code } = await placeOrder(shop);
-      return shop.call<OrderResult>('pay_order', { order_code });
-    }),
-  );
+  const orders = await Promise.all(Array.from({ length: 50 }, () => placePaidOrder(shop)));
 
-  assert.equal(new Set(orders.map((order) => order.order_code)).size, 50);
+  assert.equal(new Set(orders.map((order) => order.purchase_code)).size, 50);
   assert.equal(await countRows(shop, 'payments'), 50);
   for (const order of orders) {
     const download = await fetch(order.downloads[0]!.url);
@@ -126,17 +114,17 @@ test('many buyers at once each get their own order and file', async (t) => {
 
 test('a checkout that fails halfway leaves no order, and can be tried again', async (t) => {
   const shop = await openTestShop(t);
-  const cart_code = await fillCart(shop);
+  const { purchase_code } = await fillCart(shop);
   t.mock.method(console, 'error', () => {}); // the failure below is meant to be logged
 
   // Saving the order succeeds, then saving its items fails.
   await shop.db.query('ALTER TABLE order_items ADD CONSTRAINT always_fails CHECK (false)');
-  const message = await shop.callAndFail('checkout', { cart_code });
+  const message = await shop.callAndFail('checkout', { purchase_code });
   assert.match(message, /safe to try the same call again/);
   assert.doesNotMatch(message, /always_fails|order_items/, 'database details must not reach the buyer');
   assert.equal(await countRows(shop, 'orders'), 0);
 
   await shop.db.query('ALTER TABLE order_items DROP CONSTRAINT always_fails');
-  const order = await shop.call<OrderResult>('checkout', { cart_code });
+  const order = await shop.call<OrderResult>('checkout', { purchase_code });
   assert.equal(order.items.length, 1);
 });

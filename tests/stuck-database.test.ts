@@ -2,26 +2,28 @@ import assert from 'node:assert/strict';
 import type { Socket } from 'node:net';
 import { test } from 'node:test';
 import type { PoolClient } from 'pg';
-import { fillCart, openTestShop, type OrderResult, placeOrder, waitForBlockedRequests, whileLocked } from './test-shop.ts';
+import { fillCart, openTestShop, type OrderResult, paymentFor, placeOrder, stockOf, tinId, waitForBlockedRequests, whileLocked } from './test-shop.ts';
 
 test('a payment that waits too long gives up, and does not go through later', async (t) => {
   const shop = await openTestShop(t, { databaseTimeLimitMs: 1000 });
-  const { order_code } = await placeOrder(shop);
+  const order = await placeOrder(shop, { [tinId]: 1 });
+  const { purchase_code } = order;
   t.mock.method(console, 'error', () => {}); // giving up is meant to be logged
 
-  const message = await whileLocked(shop.db, { table: 'orders', code: order_code }, () =>
-    shop.callAndFail('pay_order', { order_code }),
+  const message = await whileLocked(shop.db, { table: 'products', id: tinId }, () =>
+    shop.callAndFail('pay_order', paymentFor(order)),
   );
 
   assert.match(message, /safe to try the same call again/);
   await waitForBlockedRequests(shop.db, 0);
-  assert.equal((await shop.call<OrderResult>('get_order', { order_code })).status, 'awaiting_payment');
-  assert.equal((await shop.call<OrderResult>('pay_order', { order_code })).status, 'paid');
+  assert.equal((await shop.call<OrderResult>('get_order', { purchase_code })).status, 'awaiting_payment');
+  assert.equal(await stockOf(shop, tinId), 25);
+  assert.equal((await shop.call<OrderResult>('pay_order', paymentFor(order))).status, 'paid');
 });
 
 test('a checkout gives up when the database stops answering, and can be tried again', async (t) => {
   const shop = await openTestShop(t, { databaseTimeLimitMs: 1000 });
-  const cart_code = await fillCart(shop);
+  const { purchase_code } = await fillCart(shop);
   t.mock.method(console, 'error', () => {}); // giving up is meant to be logged
 
   // To the shop, a connection whose answers are never read looks the same as a stuck database.
@@ -37,11 +39,11 @@ test('a checkout gives up when the database stops answering, and can be tried ag
   shop.db.on('acquire', stopAnswers);
   // A shop that never gives up gets its answers after all, so that this test fails instead of hanging.
   const lastResort = setTimeout(allowAnswers, 5000);
-  const message = await shop.callAndFail('checkout', { cart_code });
+  const message = await shop.callAndFail('checkout', { purchase_code });
   clearTimeout(lastResort);
   allowAnswers();
 
   assert.match(message, /safe to try the same call again/);
   assert.equal((await shop.db.query('SELECT 1 FROM orders')).rows.length, 0);
-  assert.equal((await shop.call<OrderResult>('checkout', { cart_code })).status, 'awaiting_payment');
+  assert.equal((await shop.call<OrderResult>('checkout', { purchase_code })).status, 'awaiting_payment');
 });

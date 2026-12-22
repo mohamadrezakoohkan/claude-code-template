@@ -2,79 +2,56 @@ import { McpServer } from '@modelcontextprotocol/server';
 import type { Pool } from 'pg';
 import * as z from 'zod';
 import { BuyerError } from '../buyer-error.ts';
-import { addToCart, createCart, getCart } from '../cart/cart.ts';
+import { createCart, setQuantity } from '../cart/cart.ts';
 import { findProducts } from '../catalog/products.ts';
-import { listFiles } from '../delivery/digital-files.ts';
+import { getFile } from '../delivery/digital-files.ts';
+import { collectParcel } from '../delivery/parcels.ts';
+import { pickupPoints } from '../delivery/pickup-points.ts';
 import { checkout, getOrder } from '../orders/orders.ts';
 import { payOrder } from '../payments/payments.ts';
-import { downloadLink } from './downloads.ts';
+import * as results from './results.ts';
 
-const instructions = `An online shop. To buy something:
-1. find_products: see what is for sale and what it costs.
-2. create_cart: get a private cart_code.
-3. add_to_cart: put a product in the cart.
-4. checkout: turn the cart into an order and get a private order_code.
+const instructions = `An online shop for digital and physical products. To buy something:
+1. find_products: see what is for sale, what it costs and how many are left.
+2. create_cart: get a private purchase_code. Save it.
+3. set_quantity: put products in the cart, change how many, or remove them. get_cart shows the cart again.
+4. checkout: turn the cart into an order. With a physical product in the cart, also choose a pickup point.
 5. pay_order: pay. Payment is simulated: no card and no real money.
-6. Open the download link in the result. get_order shows it again at any time.
-No account, name or email is needed. The codes are the only keys to the cart and the order: keep them, and share them only with the buyer.
+6. Receive: get_file returns a digital product. collect_parcel collects the physical ones, a little while after payment.
+get_order shows the order at any time, with the status and the next action of every item.
+The cart can change until it is paid. After a change, call checkout again.
+Before paying, tell the buyer: ${results.notices.join(' ')}
+No account, name or email is needed. The purchase_code is the only key to the cart and its order: share it only with the buyer.
 All prices are in whole euro cents: 490 means €4.90.`;
-
-const euroCents = z.number().int().describe('Whole euro cents: 490 means €4.90');
-const nextStep = z.string().describe('What to do next');
 
 // PostgreSQL refuses text with a NUL character. No code or product_id contains the character that replaces it
 // here, so the buyer gets the same answer as for any other wrong value.
 const buyerText = z.string().overwrite((text) => text.replaceAll('\0', '\uFFFD'));
-const cartCode = buyerText.describe('The private code from create_cart');
-const orderCode = buyerText.describe('The private code from checkout');
-
-const items = z.array(z.object({ product_id: z.string(), product_name: z.string(), price_euro_cents: euroCents }));
-
-const productsResult = z.object({
-  products: z.array(
-    z.object({ product_id: z.string(), name: z.string(), description: z.string(), price_euro_cents: euroCents }),
-  ),
-  next_step: nextStep,
-});
-
-const cartResult = z.object({
-  cart_code: cartCode,
-  items,
-  total_euro_cents: euroCents,
-  next_step: nextStep,
-});
-
-const orderResult = z.object({
-  order_code: orderCode,
-  status: z.enum(['awaiting_payment', 'paid']),
-  items,
-  total_euro_cents: euroCents,
-  downloads: z
-    .array(z.object({ product_id: z.string(), file_name: z.string(), url: z.string() }))
-    .describe('The files the buyer receives. Empty until the order is paid'),
-  next_step: nextStep,
-});
+const purchaseCode = buyerText.describe('The private code from create_cart');
+const productId = buyerText.describe('The product_id from find_products');
 
 /**
  * Creates the MCP server with every tool a buyer needs. Each tool only calls the shop's own functions.
  * Every input is a strictObject, so a buyer who sends a field the shop does not know hears about it.
  */
-export function createShopTools(db: Pool, shopUrl: string): McpServer {
+export function createShopTools(db: Pool, shopUrl: string, secondsUntilReady: number): McpServer {
   const server = new McpServer({ name: 'online-shop', version: '0.1.0' }, { instructions });
+  const describeCart = (code: string) => results.describeCart(db, code);
+  const describeOrder = (code: string) => results.describeOrder(db, shopUrl, secondsUntilReady, code);
 
   server.registerTool(
     'find_products',
     {
       title: 'Find products',
-      description: 'List everything the shop sells, with descriptions and prices. Start here.',
+      description: 'List everything the shop sells, with descriptions, prices and how many are left. Start here.',
       inputSchema: z.strictObject({}),
-      outputSchema: productsResult,
+      outputSchema: results.productsResult,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     () =>
       answer(async () => ({
         products: await findProducts(db),
-        next_step: 'To buy a product, call create_cart, then add_to_cart with its product_id.',
+        next_step: 'To buy a product, call create_cart, then set_quantity with its product_id.',
       })),
   );
 
@@ -82,33 +59,54 @@ export function createShopTools(db: Pool, shopUrl: string): McpServer {
     'create_cart',
     {
       title: 'Create a cart',
-      description: 'Start a new, empty cart. Returns its private cart_code, which the next steps need.',
+      description:
+        'Start a new, empty cart. Returns its private purchase_code, which every next step needs. ' +
+        'Tell the buyer to save it: it opens the cart and its order, and it cannot be recovered.',
       inputSchema: z.strictObject({}),
-      outputSchema: cartResult,
+      outputSchema: results.cartResult,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     () => answer(async () => describeCart(await createCart(db))),
   );
 
   server.registerTool(
-    'add_to_cart',
+    'set_quantity',
     {
-      title: 'Add to cart',
+      title: 'Set a quantity',
       description:
-        'Put a product in a cart and see what the cart holds. ' +
-        'A cart holds each digital product once, so adding it again changes nothing.',
+        'Set how many of a product the cart holds, and see the cart. This replaces the quantity, it does not add to it, ' +
+        'so repeating a call changes nothing. 0 removes the product. Works until the order is paid; ' +
+        'a cart that was already checked out must then be checked out again.',
       inputSchema: z.strictObject({
-        cart_code: cartCode,
-        product_id: buyerText.describe('The product_id from find_products'),
+        purchase_code: purchaseCode,
+        product_id: productId,
+        // Not int(): that refuses the hugest numbers by itself, without saying how many are left.
+        quantity: z
+          .number()
+          .multipleOf(1)
+          .min(0)
+          .describe('A whole number. Digital product: 0 or 1. Physical product: from 0 up to its stock'),
       }),
-      outputSchema: cartResult,
+      outputSchema: results.cartResult,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    ({ cart_code, product_id }) =>
+    ({ purchase_code, product_id, quantity }) =>
       answer(async () => {
-        await addToCart(db, cart_code, product_id);
-        return describeCart(cart_code);
+        await setQuantity(db, purchase_code, product_id, quantity);
+        return describeCart(purchase_code);
       }),
+  );
+
+  server.registerTool(
+    'get_cart',
+    {
+      title: 'See a cart',
+      description: 'See what a cart holds, what it costs today and, for a physical product, the pickup points to choose from.',
+      inputSchema: z.strictObject({ purchase_code: purchaseCode }),
+      outputSchema: results.cartResult,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ purchase_code }) => answer(() => describeCart(purchase_code)),
   );
 
   server.registerTool(
@@ -116,13 +114,23 @@ export function createShopTools(db: Pool, shopUrl: string): McpServer {
     {
       title: 'Check out',
       description:
-        'Turn a cart into an order with fixed prices. Returns its private order_code. Nothing is paid yet. ' +
-        'Safe to repeat: the same cart always gives the same order.',
-      inputSchema: z.strictObject({ cart_code: cartCode }),
-      outputSchema: orderResult,
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        'Turn the cart, as it is now, into its order with fixed prices. Nothing is paid or reserved yet. ' +
+        'Checking out again replaces the order and gives it a new checkout_number, until it is paid.',
+      inputSchema: z.strictObject({
+        purchase_code: purchaseCode,
+        pickup_point_id: z
+          .enum(pickupPoints.map((point) => point.pickup_point_id))
+          .optional()
+          .describe('Where to collect the parcel. Required with a physical product in the cart, refused without one'),
+      }),
+      outputSchema: results.orderResult,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    ({ cart_code }) => answer(async () => describeOrder(await checkout(db, cart_code))),
+    ({ purchase_code, pickup_point_id }) =>
+      answer(async () => {
+        await checkout(db, purchase_code, pickup_point_id);
+        return describeOrder(purchase_code);
+      }),
   );
 
   server.registerTool(
@@ -130,17 +138,26 @@ export function createShopTools(db: Pool, shopUrl: string): McpServer {
     {
       title: 'Pay for an order',
       description:
-        'Pay the full amount of an order and receive the download links. ' +
-        'Payment is simulated: it needs no card, moves no real money and always succeeds. ' +
-        'Safe to repeat: an order is paid only once.',
-      inputSchema: z.strictObject({ order_code: orderCode }),
-      outputSchema: orderResult,
+        'Pay the full amount of an order. Payment is simulated: it needs no card and moves no real money. ' +
+        'It succeeds when every product is still in stock. Otherwise nothing is charged and the answer says what to do. ' +
+        `Safe to repeat: an order is paid only once. Tell the buyer first: ${results.notices.join(' ')}`,
+      inputSchema: z.strictObject({
+        purchase_code: purchaseCode,
+        checkout_number: z
+          .int()
+          .describe('The checkout_number of the order the buyer agreed to. A newer checkout or a changed cart is not charged'),
+        simulate_decline: z
+          .boolean()
+          .optional()
+          .describe('true tries out a declined payment: nothing is charged. Leave it out to pay'),
+      }),
+      outputSchema: results.orderResult,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    ({ order_code }) =>
+    ({ purchase_code, checkout_number, simulate_decline = false }) =>
       answer(async () => {
-        await payOrder(db, order_code);
-        return describeOrder(order_code);
+        await payOrder(db, purchase_code, checkout_number, simulate_decline);
+        return describeOrder(purchase_code);
       }),
   );
 
@@ -148,37 +165,58 @@ export function createShopTools(db: Pool, shopUrl: string): McpServer {
     'get_order',
     {
       title: 'See an order',
-      description: 'See what an order contains, whether it is paid and, once it is, its download links.',
-      inputSchema: z.strictObject({ order_code: orderCode }),
-      outputSchema: orderResult,
+      description:
+        'See what an order holds, whether it is paid, and the status and next action of every item. ' +
+        'After payment it also shows the download links and when the parcel is ready.',
+      inputSchema: z.strictObject({ purchase_code: purchaseCode }),
+      outputSchema: results.orderResult,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    ({ order_code }) => answer(() => describeOrder(order_code)),
+    ({ purchase_code }) => answer(() => describeOrder(purchase_code)),
   );
 
-  async function describeCart(cart_code: string): Promise<z.infer<typeof cartResult>> {
-    const cart = await getCart(db, cart_code);
-    return {
-      ...cart,
-      next_step:
-        cart.items.length === 0
-          ? 'Call add_to_cart with this cart_code and a product_id from find_products.'
-          : 'Call checkout with this cart_code to order these items, or add_to_cart to add another product.',
-    };
-  }
+  server.registerTool(
+    'get_file',
+    {
+      title: 'Get a file',
+      description: 'Get the content of a digital product from a paid order, as often as needed.',
+      inputSchema: z.strictObject({ purchase_code: purchaseCode, product_id: productId }),
+      outputSchema: results.fileResult,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ purchase_code, product_id }) =>
+      answer(async () => {
+        await getOrder(db, purchase_code); // refuses a wrong code
+        const file = await getFile(db, purchase_code, product_id);
+        if (!file) {
+          throw new BuyerError(
+            'There is no file to get: the order is not paid yet, or it holds no digital product with this product_id. ' +
+              'Call get_order to see the next action of every item.',
+          );
+        }
+        // Every file in the shop is text. Any other file fails here instead of arriving damaged.
+        const content = new TextDecoder('utf-8', { fatal: true }).decode(file.content);
+        return { product_id, file_name: file.file_name, media_type: file.media_type, content };
+      }),
+  );
 
-  async function describeOrder(order_code: string): Promise<z.infer<typeof orderResult>> {
-    const order = await getOrder(db, order_code);
-    if (order.status === 'awaiting_payment') {
-      return { ...order, downloads: [], next_step: 'Call pay_order with this order_code to pay and get the download links.' };
-    }
-    const files = await listFiles(db, order_code);
-    return {
-      ...order,
-      downloads: files.map((file) => ({ ...file, url: downloadLink(shopUrl, order_code, file.product_id) })),
-      next_step: 'Open each url in downloads to receive the files. Keep the order_code: get_order shows the links again.',
-    };
-  }
+  server.registerTool(
+    'collect_parcel',
+    {
+      title: 'Collect the parcel',
+      description:
+        'Collect the parcel with all physical products of a paid order at its pickup point. ' +
+        'It works from the ready_at that get_order shows. Repeating it changes nothing.',
+      inputSchema: z.strictObject({ purchase_code: purchaseCode }),
+      outputSchema: results.orderResult,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    ({ purchase_code }) =>
+      answer(async () => {
+        await collectParcel(db, purchase_code, secondsUntilReady);
+        return describeOrder(purchase_code);
+      }),
+  );
 
   return server;
 }

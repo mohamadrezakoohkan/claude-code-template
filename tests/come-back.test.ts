@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  bowlId,
+  type CartResult,
+  ebookId,
+  fillCart,
+  openTestShop,
+  type OrderResult,
+  paymentFor,
+  placeOrder,
+  stockOf,
+  tinId,
+} from './test-shop.ts';
+
+/** The tool that an answer tells the buyer to call next. */
+function toolNamedIn(answer: string): string | undefined {
+  return answer.match(/\bcall (\w+)/i)?.[1];
+}
+
+test('a buyer who comes back with only the code can finish by doing what each answer says', async (t) => {
+  const shop = await openTestShop(t, { secondsUntilReady: 0 });
+  const { purchase_code } = await fillCart(shop, { [tinId]: 2, [ebookId]: 1 });
+
+  const noOrderYet = await shop.callAndFail('get_order', { purchase_code });
+  assert.equal(toolNamedIn(noOrderYet), 'checkout');
+  const noPickupPoint = await shop.callAndFail('checkout', { purchase_code });
+  assert.equal(toolNamedIn(noPickupPoint), 'get_cart');
+  const cart = await shop.call<CartResult>('get_cart', { purchase_code });
+  assert.equal(toolNamedIn(cart.next_step), 'checkout');
+  const { pickup_point_id } = cart.pickup_points[0]!;
+  const order = await shop.call<OrderResult>('checkout', { purchase_code, pickup_point_id });
+  assert.equal(toolNamedIn(order.next_step), 'pay_order');
+  await shop.call('pay_order', paymentFor(order));
+
+  // Later, again with only the code: the cart leads to the order, and the order to both products.
+  const paidCart = await shop.call<CartResult>('get_cart', { purchase_code });
+  assert.equal(toolNamedIn(paidCart.next_step), 'get_order');
+  const paidOrder = await shop.call<OrderResult>('get_order', { purchase_code });
+  const nextTools = Object.fromEntries(paidOrder.items.map((item) => [item.product_id, toolNamedIn(item.next_action)]));
+  assert.deepEqual(nextTools, { [tinId]: 'collect_parcel', [ebookId]: 'get_file' });
+  const received = await shop.call<OrderResult>('collect_parcel', { purchase_code });
+  assert.equal(received.items.find((item) => item.product_id === tinId)?.status, 'collected');
+  await shop.call('get_file', { purchase_code, product_id: ebookId });
+});
+
+test('when a product sells out before payment, the buyer can still buy the rest', async (t) => {
+  const shop = await openTestShop(t);
+  const order = await placeOrder(shop, { [bowlId]: 1, [tinId]: 5, [ebookId]: 1 });
+  const { purchase_code } = order;
+  await shop.db.query('UPDATE products SET stock = 0 WHERE id = $1', [bowlId]);
+  await shop.db.query('UPDATE products SET stock = 3 WHERE id = $1', [tinId]);
+
+  const soldOut = await shop.callAndFail('pay_order', paymentFor(order));
+  assert.equal(toolNamedIn(soldOut), 'set_quantity');
+  await shop.call('set_quantity', { purchase_code, product_id: bowlId, quantity: 0 });
+  const cart = await shop.call<CartResult>('set_quantity', { purchase_code, product_id: tinId, quantity: 3 });
+  assert.equal(toolNamedIn(cart.next_step), 'checkout');
+  const { pickup_point_id } = cart.pickup_points[0]!;
+  const smallerOrder = await shop.call<OrderResult>('checkout', { purchase_code, pickup_point_id });
+  const paidOrder = await shop.call<OrderResult>('pay_order', paymentFor(smallerOrder));
+
+  assert.equal(paidOrder.status, 'paid');
+  assert.equal(paidOrder.total_euro_cents, 3 * 1850 + 490);
+  assert.deepEqual([await stockOf(shop, bowlId), await stockOf(shop, tinId)], [0, 0]);
+});
