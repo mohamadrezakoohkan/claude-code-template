@@ -179,6 +179,8 @@ export async function openPage(html: string, callTool: CallTool, remembered: Rec
     part,
     text,
     has: (id: string) => document.getElementById(id) !== null,
+    /** What the page knows, also when it is not on the screen. */
+    state: () => JSON.parse(runInContext('JSON.stringify(state)', context)),
     remembered: () => JSON.parse(storage.get('purchase')!),
     pressAtOnce,
     settle,

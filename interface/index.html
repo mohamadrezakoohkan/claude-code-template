@@ -372,6 +372,7 @@ const state = {
   message: null, // { place, text, kind }: shown next to what caused it. The kind is problem or attention
   problem: null, // why the shop cannot be reached
   problemCameByItself: false, // true when no button was waiting for the answer
+  isClosedForGood: false, // true once somebody else has signed in to Claude
   workByItself: null, // the newest work without a button, until a button gets an answer of the shop
   slowWork: new Set(), // the work without a button that has been waiting for 10 seconds or more
   focusNext: [], // where the focus goes when the button that has it disappears: the first of these ids that exists
@@ -397,13 +398,38 @@ let mcp = null; // what calls the shop, once the Claude app has given it
 
 // ---------------------------------------------------------------- Calling the shop
 
+/**
+ * Every question to the shop goes out here, and every answer and failure comes in here. Once somebody else has signed
+ * in to Claude, nothing goes out or comes in any more: what still waits was started for the person before, and stops
+ * where it is.
+ */
 async function call(tool, input) {
-  // null when this place cannot give it. Asking again is free.
-  mcp ??= (await window.claude?.use('mcp')) ?? null;
-  if (!mcp) throw { code: 'no_capability' };
-  // Never from the cache of the Claude app: stock, times and orders must be as they are now.
-  const result = await mcp.callTool(server, tool, input, { cache: false });
-  return result.payload;
+  try {
+    // null when this place cannot give it. Asking again is free.
+    mcp ??= (await window.claude?.use('mcp')) ?? null;
+    if (!mcp) throw { code: 'no_capability' };
+    if (state.isClosedForGood) return null; // which never comes in: see the end
+    // Never from the cache of the Claude app: stock, times and orders must be as they are now.
+    const result = await mcp.callTool(server, tool, input, { cache: false });
+    return result.payload;
+  } catch (error) {
+    if (explain(error).isFinal) closeForGood(error);
+    throw error;
+  } finally {
+    if (state.isClosedForGood) await new Promise(() => {}); // never ends
+  }
+}
+
+/** Somebody else signed in to Claude. Nothing of the person before stays, on the page or in the browser. */
+function closeForGood(error) {
+  state.isClosedForGood = true;
+  // An answer that came in just before this may still be on its way to the screen. The timer lets it finish first.
+  setTimeout(() => {
+    Object.assign(state, { view: 'waiting', purchase: emptyPurchase(), previousCode: null, times: null, typed: {}, busyButton: null });
+    saveCodes();
+    showProblem(error);
+    render();
+  });
 }
 
 /** Asks the shop something. When the Claude app says that trying again may help, it tries once more. */
@@ -507,7 +533,7 @@ async function run(buttonId, work, place = buttonId) {
   // The shop answers, also when it refuses. So an older question that fails later says nothing new.
   if (!failure || refusalIn(failure) !== undefined) state.workByItself = null;
   if (failure) await showFailure(failure, failure.place ?? place);
-  else if (!state.problem?.isFinal) state.problem = null; // the shop answers, so it can be reached
+  else state.problem = null; // the shop answers, so it can be reached
   state.busyButton = null;
   render();
 }
@@ -527,7 +553,7 @@ async function runByItself(work) {
   } catch (error) {
     if (error instanceof Error) console.error(error); // a mistake in this page
     const isMissed = state.workByItself === work && (state.products === null || state.view === 'waiting');
-    if (isMissed || explain(error).isFinal) showProblem(error, true);
+    if (isMissed) showProblem(error, true);
     else console.warn('The products may be out of date:', error); // the next click shows what is wrong
   }
   clearTimeout(slowTimer);
@@ -553,13 +579,9 @@ async function showFailure(error, place) {
   }
 }
 
-/** Says that the shop cannot be reached. What was already on screen stays, unless it belongs to someone else. */
+/** Says that the shop cannot be reached. What was already on screen stays. */
 function showProblem(error, cameByItself = false) {
   Object.assign(state, { message: null, problem: explain(error), problemCameByItself: cameByItself });
-  if (state.problem.isFinal) {
-    Object.assign(state, { view: 'waiting', purchase: emptyPurchase(), previousCode: null, times: null, typed: {}, workByItself: null });
-    saveCodes();
-  }
   announce(`${state.problem.title}. ${state.problem.text}`);
 }
 
@@ -588,7 +610,7 @@ async function readAgain() {
   }
   await readProducts();
   if (code) takePurchase(purchase, await readPurchase(code));
-  if (!state.problem?.isFinal) state.problem = null; // the shop answers, so it can be reached
+  state.problem = null; // the shop answers, so it can be reached
   if (state.purchase !== purchase) return;
   if (!fits(state.view)) state.view = viewToContinue();
 }
@@ -928,7 +950,7 @@ async function goToProducts(productType = 'everything') {
   goTo('products');
   await runByItself(async () => {
     await readProducts();
-    if (!state.problem?.isFinal) state.problem = null; // the shop answers, so it can be reached
+    state.problem = null; // the shop answers, so it can be reached
   });
 }
 
@@ -969,6 +991,7 @@ const statuses = {
 };
 
 function say(place, text, kind) {
+  if (state.isClosedForGood) return; // what this is about is gone
   state.message = { place, text, kind };
   announce(text);
 }

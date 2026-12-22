@@ -1081,6 +1081,212 @@ test('when somebody else signs in, nothing of the purchase stays on the page', a
   assert.deepEqual(screen.remembered(), { code: null, previousCode: null });
 });
 
+type ShopPage = Awaited<ReturnType<typeof openShopPage>>;
+
+type LateAnswer = {
+  /** The tool whose answer is late. */
+  tool: string;
+  /** Makes the purchase that is open. Without it, the buyer looks at the products and has no purchase. */
+  makePurchase?: (shop: TestShop) => Promise<{ purchase_code: string }>;
+  getReady?: (screen: ShopPage, shop: TestShop) => Promise<unknown>;
+  ask: (screen: ShopPage) => Promise<void>;
+};
+
+const firstTime = 'time-2027-01-05T10:00:00+01:00';
+
+async function loseConnection(screen: ShopPage, tool: string, button: string) {
+  screen.errors[tool] = { code: 'server_not_connected' };
+  await screen.press(button);
+  delete screen.errors[tool];
+}
+
+async function typeEarlierCode(screen: ShopPage, code: string) {
+  await screen.press('to-landing');
+  await screen.press('door-earlier');
+  screen.type('earlier-code', code);
+}
+
+/** Everything that asks the shop something, by a button or by itself. */
+const lateAnswers: Record<string, LateAnswer> = {
+  'the products': { tool: 'find_products', ask: (screen) => screen.press('to-products') },
+  'the times of a service': { tool: 'find_times', ask: (screen) => screen.press(`times-${classId}`) },
+  'a new cart': { tool: 'create_cart', ask: (screen) => screen.press(`set-${ebookId}`) },
+  'adding a product': { tool: 'set_quantity', ask: (screen) => screen.press(`set-${ebookId}`) },
+  'choosing a time': {
+    tool: 'set_time',
+    getReady: (screen) => screen.press(`times-${classId}`),
+    ask: (screen) => screen.press(firstTime),
+  },
+  'changing a quantity': {
+    tool: 'set_quantity',
+    makePurchase: (shop) => fillCart(shop, { [notebookId]: 1 }),
+    getReady: async (screen) => screen.type(`quantity-${notebookId}`, '2'),
+    ask: (screen) => screen.press(`set-${notebookId}`),
+  },
+  'removing a product': { tool: 'set_quantity', makePurchase: fillCart, ask: (screen) => screen.press(`remove-${ebookId}`) },
+  'a typed quantity that is saved at the checkout': {
+    tool: 'set_quantity',
+    makePurchase: (shop) => fillCart(shop, { [notebookId]: 1 }),
+    getReady: async (screen) => screen.type(`quantity-${notebookId}`, '2'),
+    ask: (screen) => screen.press('checkout'),
+  },
+  'checking out': { tool: 'checkout', makePurchase: fillCart, ask: (screen) => screen.press('checkout') },
+  paying: { tool: 'pay_order', makePurchase: placeOrder, ask: (screen) => screen.press('pay') },
+  'a declined payment': {
+    tool: 'pay_order',
+    makePurchase: placeOrder,
+    // An agent has paid already. So the shop can also answer without a refusal.
+    getReady: async (screen, shop) => shop.call('pay_order', paymentFor(await shop.call<OrderResult>('get_order', { purchase_code: screen.remembered().code }))),
+    ask: (screen) => screen.press('pay-declined'),
+  },
+  'opening an earlier order': {
+    tool: 'get_order',
+    getReady: async (screen, shop) => typeEarlierCode(screen, (await placePaidOrder(shop)).purchase_code),
+    ask: (screen) => screen.press('open'),
+  },
+  'opening an earlier cart': {
+    tool: 'get_cart',
+    getReady: async (screen, shop) => typeEarlierCode(screen, (await fillCart(shop)).purchase_code),
+    ask: (screen) => screen.press('open'),
+  },
+  'reading a file': { tool: 'get_file', makePurchase: placePaidOrder, ask: (screen) => screen.press(`read-${ebookId}`) },
+  'collecting a parcel': {
+    tool: 'collect_parcel',
+    async makePurchase(shop) {
+      const order = await placePaidOrder(shop, { [notebookId]: 1 });
+      await letTimePass(shop, 61);
+      return order;
+    },
+    ask: (screen) => screen.press('collect'),
+  },
+  'the page that looks at the parcel by itself': {
+    tool: 'get_order',
+    makePurchase: (shop) => placePaidOrder(shop, { [notebookId]: 1 }),
+    ask: (screen) => screen.letTimePass(61),
+  },
+  'checking the parcel': {
+    tool: 'get_order',
+    makePurchase: (shop) => placePaidOrder(shop, { [notebookId]: 1, [ebookId]: 1 }),
+    async getReady(screen) {
+      const { arrived } = screen.hold('get_order');
+      await screen.letTimePass(61); // the page asks by itself, and gets no answer
+      await arrived;
+      await screen.press(`read-${ebookId}`); // draws the page again, which now offers to check
+    },
+    ask: (screen) => screen.press('check-parcel'),
+  },
+  'trying again': {
+    tool: 'get_cart',
+    makePurchase: fillCart,
+    getReady: (screen) => loseConnection(screen, 'checkout', 'checkout'),
+    ask: (screen) => screen.press('try-again'),
+  },
+  'trying again while choosing a time': {
+    tool: 'find_times',
+    async getReady(screen) {
+      await screen.press(`times-${classId}`);
+      await loseConnection(screen, 'set_time', firstTime);
+    },
+    ask: (screen) => screen.press('try-again'),
+  },
+};
+
+/** How the late answer can end. Without an error, the shop did what was asked. */
+const lateEndings: Record<string, object | undefined> = {
+  'an answer': undefined,
+  'a refusal': toolError('This is not possible.', 'Call another tool.'),
+  'a fault': { code: 'server_unavailable' },
+  'a lost connection': { code: 'server_not_connected' },
+};
+
+function assertNothingLeft(screen: ShopPage, when: string): void {
+  assert.match(screen.text(), /^\s*Online Shop\s+Someone else signed in\s+Reload this page to continue\.\s*$/, when);
+  assert.equal(screen.part('announcements').textContent, 'Someone else signed in. Reload this page to continue.', when);
+  assert.deepEqual(screen.remembered(), { code: null, previousCode: null }, when);
+  const { view, purchase, previousCode, times, typed, message } = screen.state();
+  const emptyPurchase = { code: null, isStarted: false, cart: null, order: null, pickupPointId: null, files: {}, parcelReadyAt: null };
+  assert.deepEqual(
+    { view, purchase, previousCode, times, typed, message },
+    { view: 'waiting', purchase: emptyPurchase, previousCode: null, times: null, typed: {}, message: null },
+    when,
+  );
+}
+
+/** Opens a page where two answers are on their way: an older one for the products, and this one. */
+async function waitForTwoAnswers(t: TestContext, shop: TestShop, { tool, makePurchase, getReady, ask }: LateAnswer) {
+  const screen = await openShopPage(t, shop);
+  await screen.press('door-everything');
+  const products = screen.hold('find_products');
+  await screen.press('to-products');
+  await products.arrived;
+  products.letThrough();
+  if (makePurchase) {
+    await typeEarlierCode(screen, (await makePurchase(shop)).purchase_code);
+    await screen.press('open');
+  }
+  await getReady?.(screen, shop);
+  const late = screen.hold(tool);
+  const asking = ask(screen);
+  await late.arrived;
+  return { screen, products, late, asking };
+}
+
+for (const [name, lateAnswer] of Object.entries(lateAnswers)) {
+  test(`after somebody else signed in, nothing comes back with a late answer: ${name}`, async (t) => {
+    const shop = await openTestShop(t);
+    const { tool } = lateAnswer;
+    const endLate = Object.entries(lateEndings).map(async ([ending, error]) => {
+      const { screen, products, late, asking } = await waitForTwoAnswers(t, shop, lateAnswer);
+      screen.errorsAfterHold.find_products = { code: 'user_changed' };
+      products.release();
+      await sleep(100);
+      assertNothingLeft(screen, `before ${ending}`);
+
+      delete screen.errorsAfterHold.find_products;
+      if (error) screen.errorsAfterHold[tool] = error;
+      late.release();
+      await asking;
+      await sleep(100);
+      assertNothingLeft(screen, `after ${ending}`);
+      await screen.letTimePass(11); // by then the page says of whatever still waits that it takes long
+      assertNothingLeft(screen, `long after ${ending}`);
+    });
+    const endJustBefore = async () => {
+      const { screen, products, late, asking } = await waitForTwoAnswers(t, shop, lateAnswer);
+      screen.errorsAfterHold.find_products = { code: 'user_changed' };
+      late.release();
+      products.release();
+      await asking;
+      await sleep(100);
+      assertNothingLeft(screen, 'after an answer that came just before');
+    };
+    await Promise.all([...endLate, endJustBefore()]);
+  });
+}
+
+test('after somebody else signed in, a read that waits to try again asks the shop nothing more', async (t) => {
+  const shop = await openTestShop(t);
+  const { screen, products, late, asking } = await waitForTwoAnswers(t, shop, lateAnswers['opening an earlier order']!);
+  screen.errorsAfterHold.get_order = { code: 'server_unavailable', retryable: true, retryAfterMs: 1000 };
+  late.release();
+  await sleep(100); // the page now waits a second to try again
+  const callsBefore = screen.calls.length;
+  screen.errorsAfterHold.find_products = { code: 'user_changed' };
+  products.release();
+  await asking;
+  assertNothingLeft(screen, 'before the second try');
+
+  await screen.letTimePass(2);
+  await sleep(100);
+  assert.deepEqual(screen.calls.slice(callsBefore), []);
+  assertNothingLeft(screen, 'after the second try');
+});
+
+test('the late answers above cover every tool that the page calls', () => {
+  const called = [...page.matchAll(/\b(?:read|change)\('(\w+)'/g)].map((call) => call[1]);
+  assert.deepEqual([...new Set(Object.values(lateAnswers).map(({ tool }) => tool))].sort(), [...new Set(called)].sort());
+});
+
 test('a cart without an order opens, also when the Claude app does not pass on why the order was refused', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code: code } = await fillCart(shop, { [ebookId]: 1 });
@@ -1194,6 +1400,7 @@ test('going to the products also notices that somebody else signed in', async (t
   const { errors, ...screen } = await openShopPage(t, shop, { code, previousCode: null });
   errors.find_products = { code: 'user_changed' };
   await screen.press('to-products');
+  await sleep(100); // no button waits for this answer
   assert.match(screen.text(), /Someone else signed in/);
   assert.ok(!screen.text().includes(code));
   assert.deepEqual(screen.remembered(), { code: null, previousCode: null });
