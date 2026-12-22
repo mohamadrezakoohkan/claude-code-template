@@ -8,6 +8,8 @@ export const normalSecondsUntilReady = 60;
 export type Parcel = {
   status: 'on_its_way' | 'ready_for_pickup' | 'collected';
   ready_at: string;
+  /** Whole seconds from now until ready_at, rounded up. 0 once the parcel is ready. */
+  ready_in_seconds: number;
   collected_at: string | null;
 };
 
@@ -30,10 +32,12 @@ export async function getParcel(db: Pool, purchaseCode: string, secondsUntilRead
 
   const { now, paid_at, collected_at } = parcels.rows[0];
   const readyAt = new Date(paid_at.getTime() + secondsUntilReady * 1000);
-  const statusBeforePickup = now < readyAt ? 'on_its_way' : 'ready_for_pickup';
+  const readyInSeconds = Math.max(0, Math.ceil((readyAt.getTime() - now.getTime()) / 1000));
+  const statusBeforePickup = readyInSeconds > 0 ? 'on_its_way' : 'ready_for_pickup';
   return {
     status: collected_at ? 'collected' : statusBeforePickup,
     ready_at: readyAt.toISOString(),
+    ready_in_seconds: readyInSeconds,
     collected_at: collected_at ? collected_at.toISOString() : null,
   };
 }
@@ -50,8 +54,8 @@ export async function collectParcel(db: Pool, purchaseCode: string, secondsUntil
   }
   if (parcel.status === 'on_its_way') {
     throw new BuyerError(
-      `The parcel is still on its way. It is ready at ${parcel.ready_at}, ${secondsUntilReady} seconds after payment. ` +
-        'Call collect_parcel again then.',
+      `The parcel is still on its way. Seconds until it is ready: ${parcel.ready_in_seconds} (at ${parcel.ready_at}). ` +
+        'Wait that long, then call collect_parcel again.',
     );
   }
   await db.query(

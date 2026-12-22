@@ -68,7 +68,7 @@ for (const first of ['set_quantity', 'checkout'] as const) {
 }
 
 test('repeating payment pays once and takes the stock once', async (t) => {
-  const shop = await openTestShop(t);
+  const shop = await openTestShop(t, { secondsUntilReady: 0 });
   const order = await placeOrder(shop, { [tinId]: 2 });
 
   const first = await shop.call<OrderResult>('pay_order', paymentFor(order));
@@ -81,7 +81,7 @@ test('repeating payment pays once and takes the stock once', async (t) => {
 });
 
 test('two payments of the same order at once pay once and take the stock once', async (t) => {
-  const shop = await openTestShop(t);
+  const shop = await openTestShop(t, { secondsUntilReady: 0 });
   const order = await placeOrder(shop, { [tinId]: 2 });
   const payment = { tool: 'pay_order', args: paymentFor(order) };
 

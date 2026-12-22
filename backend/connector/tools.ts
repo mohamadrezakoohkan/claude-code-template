@@ -7,7 +7,7 @@ import { findProducts } from '../catalog/products.ts';
 import { getFile } from '../delivery/digital-files.ts';
 import { collectParcel } from '../delivery/parcels.ts';
 import { pickupPoints } from '../delivery/pickup-points.ts';
-import { checkout, getOrder } from '../orders/orders.ts';
+import { checkout } from '../orders/orders.ts';
 import { payOrder } from '../payments/payments.ts';
 import * as results from './results.ts';
 
@@ -26,9 +26,17 @@ All prices are in whole euro cents: 490 means €4.90.`;
 
 // PostgreSQL refuses text with a NUL character. No code or product_id contains the character that replaces it
 // here, so the buyer gets the same answer as for any other wrong value.
-const buyerText = z.string().overwrite((text) => text.replaceAll('\0', '\uFFFD'));
-const purchaseCode = buyerText.describe('The private code from create_cart');
-const productId = buyerText.describe('The product_id from find_products');
+const buyerText = (description: string) =>
+  z
+    .string({ error: `Give this as text: ${description}` })
+    .overwrite((text) => text.replaceAll('\0', '\uFFFD'))
+    .describe(description);
+
+// When a field is missing, the SDK shows the buyer its name and then the error given here, which says where to
+// find the value. Without one, the buyer reads "expected string, received undefined".
+const purchaseCode = buyerText('The private code from create_cart');
+const productId = buyerText('The product_id from find_products');
+const pickupPointIds = pickupPoints.map((point) => point.pickup_point_id);
 
 /**
  * Creates the MCP server with every tool a buyer needs. Each tool only calls the shop's own functions.
@@ -82,7 +90,7 @@ export function createShopTools(db: Pool, shopUrl: string, secondsUntilReady: nu
         product_id: productId,
         // Not int(): that refuses the hugest numbers by itself, without saying how many are left.
         quantity: z
-          .number()
+          .number({ error: 'Give this as a whole number: how many of the product the cart must hold, or 0 to remove it' })
           .multipleOf(1)
           .min(0)
           .describe('A whole number. Digital product: 0 or 1. Physical product: from 0 up to its stock'),
@@ -101,7 +109,9 @@ export function createShopTools(db: Pool, shopUrl: string, secondsUntilReady: nu
     'get_cart',
     {
       title: 'See a cart',
-      description: 'See what a cart holds, what it costs today and, for a physical product, the pickup points to choose from.',
+      description:
+        'See what a cart holds, what it costs today and, for a physical product, the pickup points to choose from. ' +
+        'Works until the order is paid; then get_order shows what was bought.',
       inputSchema: z.strictObject({ purchase_code: purchaseCode }),
       outputSchema: results.cartResult,
       annotations: { readOnlyHint: true, openWorldHint: false },
@@ -119,7 +129,7 @@ export function createShopTools(db: Pool, shopUrl: string, secondsUntilReady: nu
       inputSchema: z.strictObject({
         purchase_code: purchaseCode,
         pickup_point_id: z
-          .enum(pickupPoints.map((point) => point.pickup_point_id))
+          .enum(pickupPointIds, { error: `Give one of ${pickupPointIds.join(', ')}. get_cart describes them in pickup_points` })
           .optional()
           .describe('Where to collect the parcel. Required with a physical product in the cart, refused without one'),
       }),
@@ -144,10 +154,10 @@ export function createShopTools(db: Pool, shopUrl: string, secondsUntilReady: nu
       inputSchema: z.strictObject({
         purchase_code: purchaseCode,
         checkout_number: z
-          .int()
+          .int({ error: 'Give this as a whole number: the checkout_number that checkout and get_order show' })
           .describe('The checkout_number of the order the buyer agreed to. A newer checkout or a changed cart is not charged'),
         simulate_decline: z
-          .boolean()
+          .boolean({ error: 'Give this as true to try out a declined payment, or leave it out to pay' })
           .optional()
           .describe('true tries out a declined payment: nothing is charged. Leave it out to pay'),
       }),
@@ -186,14 +196,7 @@ export function createShopTools(db: Pool, shopUrl: string, secondsUntilReady: nu
     },
     ({ purchase_code, product_id }) =>
       answer(async () => {
-        await getOrder(db, purchase_code); // refuses a wrong code
         const file = await getFile(db, purchase_code, product_id);
-        if (!file) {
-          throw new BuyerError(
-            'There is no file to get: the order is not paid yet, or it holds no digital product with this product_id. ' +
-              'Call get_order to see the next action of every item.',
-          );
-        }
         // Every file in the shop is text. Any other file fails here instead of arriving damaged.
         const content = new TextDecoder('utf-8', { fatal: true }).decode(file.content);
         return { product_id, file_name: file.file_name, media_type: file.media_type, content };
@@ -206,7 +209,7 @@ export function createShopTools(db: Pool, shopUrl: string, secondsUntilReady: nu
       title: 'Collect the parcel',
       description:
         'Collect the parcel with all physical products of a paid order at its pickup point. ' +
-        'It works from the ready_at that get_order shows. Repeating it changes nothing.',
+        'It works once the parcel is ready: get_order shows how many seconds that takes. Repeating it changes nothing.',
       inputSchema: z.strictObject({ purchase_code: purchaseCode }),
       outputSchema: results.orderResult,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

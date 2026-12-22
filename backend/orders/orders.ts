@@ -3,7 +3,7 @@ import { inTransaction } from '../../database/connection.ts';
 import { BuyerError } from '../buyer-error.ts';
 import { findCart, getCart, type Item, lockUnpaidCart, totalOf } from '../cart/cart.ts';
 import { refuseMissingStock } from '../catalog/products.ts';
-import { needsPickupPoint } from '../delivery/pickup-points.ts';
+import { needsPickupPoint, pickupPoints } from '../delivery/pickup-points.ts';
 
 export type Order = {
   purchase_code: string;
@@ -30,14 +30,19 @@ export async function checkout(db: Pool, purchaseCode: string, pickupPointId?: s
     }
     await refuseMissingStock(transaction, items);
 
-    if (needsPickupPoint(items) && !pickupPointId) {
+    if (needsPickupPoint(items) && pickupPointId === undefined) {
       throw new BuyerError(
         'This cart holds a physical product, so checkout needs a pickup_point_id. Call get_cart to see the pickup_points.',
       );
     }
-    if (!needsPickupPoint(items) && pickupPointId) {
+    if (!needsPickupPoint(items) && pickupPointId !== undefined) {
       throw new BuyerError(
         'This cart holds no physical product, so there is nothing to pick up. Call checkout without pickup_point_id.',
+      );
+    }
+    if (pickupPointId !== undefined && !pickupPoints.some((point) => point.pickup_point_id === pickupPointId)) {
+      throw new BuyerError(
+        'No pickup point has this pickup_point_id. Call get_cart to see the pickup_points, then checkout with one of them.',
       );
     }
 

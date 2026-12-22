@@ -145,7 +145,7 @@ test('checkout refuses products that are no longer there, and names each of them
 });
 
 test('a simulated decline changes nothing, and paying without it works', async (t) => {
-  const shop = await openTestShop(t);
+  const shop = await openTestShop(t, { secondsUntilReady: 0 });
   const order = await placeOrder(shop, { [ebookId]: 1, [bowlId]: 1 });
   const { purchase_code } = order;
 

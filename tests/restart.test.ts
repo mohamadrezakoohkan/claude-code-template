@@ -14,7 +14,7 @@ import {
 } from './test-shop.ts';
 
 test('starting the shop again keeps every order, price and stock', async (t) => {
-  const shop = await openTestShop(t);
+  const shop = await openTestShop(t, { secondsUntilReady: 0 });
   const paidOrder = await placePaidOrder(shop, { [bowlId]: 1 });
   await shop.db.query(`UPDATE products SET price_euro_cents = 990, name = 'New name', description = 'New'`);
   const allProducts = async () => (await shop.db.query('SELECT * FROM products ORDER BY id')).rows;

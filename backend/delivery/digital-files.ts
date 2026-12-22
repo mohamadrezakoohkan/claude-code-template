@@ -1,8 +1,10 @@
 import type { Pool } from 'pg';
+import { BuyerError } from '../buyer-error.ts';
+import { getOrder } from '../orders/orders.ts';
 
 export type DigitalFile = { file_name: string; media_type: string; content: Buffer };
 
-// The one rule for who may download: the order has a payment. Both functions below start from it.
+// The one rule for who may download: the order has a payment. Every query below starts from it.
 const filesOfPaidOrder = `
   FROM carts
   JOIN orders ON orders.cart_id = carts.id
@@ -21,11 +23,24 @@ export async function listFiles(db: Pool, purchaseCode: string): Promise<{ produ
 }
 
 /** Returns nothing when the code is unknown, the order is not paid, or it does not contain the product. */
-export async function getFile(db: Pool, purchaseCode: string, productId: string): Promise<DigitalFile | undefined> {
+export async function findFile(db: Pool, purchaseCode: string, productId: string): Promise<DigitalFile | undefined> {
   const files = await db.query<DigitalFile>(
     `SELECT digital_files.file_name, digital_files.media_type, digital_files.content ${filesOfPaidOrder}
      AND digital_files.product_id = $2`,
     [purchaseCode, productId],
   );
   return files.rows[0];
+}
+
+/** Gets a file for a buyer. Refuses when there is none, and says what to do next. */
+export async function getFile(db: Pool, purchaseCode: string, productId: string): Promise<DigitalFile> {
+  await getOrder(db, purchaseCode); // refuses a wrong code
+  const file = await findFile(db, purchaseCode, productId);
+  if (!file) {
+    throw new BuyerError(
+      'There is no file to get: the order is not paid yet, or it holds no digital product with this product_id. ' +
+        'Call get_order to see the next action of every item.',
+    );
+  }
+  return file;
 }

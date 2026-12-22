@@ -15,7 +15,6 @@ export type Item = {
 
 export type Cart = {
   purchase_code: string;
-  is_paid: boolean;
   items: Item[];
   total_euro_cents: number;
 };
@@ -46,6 +45,12 @@ export async function setQuantity(db: Pool, purchaseCode: string, productId: str
     if (product.stock === null && quantity > 1) {
       throw new BuyerError(`"${product.name}" is a digital product, so one is enough. Use quantity 1, or 0 to remove it.`);
     }
+    if (product.stock === 0 && quantity > 0) {
+      throw new BuyerError(
+        `"${product.name}" is sold out. The cart was not changed. Call find_products to see what else is for sale. ` +
+          'If the cart holds this product, call set_quantity with quantity 0 to remove it.',
+      );
+    }
     if (product.stock !== null && quantity > product.stock) {
       throw new BuyerError(
         `"${product.name}" has only ${product.stock} left. The cart was not changed. ` +
@@ -69,9 +74,13 @@ export async function setQuantity(db: Pool, purchaseCode: string, productId: str
   });
 }
 
-/** Shows the cart with today's catalog prices. They are copied to the order when the cart is checked out. */
+/**
+ * Shows the cart with today's catalog prices. They are copied to the order when the cart is checked out.
+ * Refuses a paid cart: today's prices may not be what the buyer paid, and the order shows that.
+ */
 export async function getCart(db: Pool | PoolClient, purchaseCode: string): Promise<Cart> {
   const cart = await findCart(db, purchaseCode);
+  refusePaidCart(cart);
   const items = await db.query<Item>(
     `SELECT products.id AS product_id, products.name AS product_name, products.type,
        cart_items.quantity, products.price_euro_cents
@@ -83,7 +92,6 @@ export async function getCart(db: Pool | PoolClient, purchaseCode: string): Prom
   );
   return {
     purchase_code: purchaseCode,
-    is_paid: cart.is_paid,
     items: items.rows,
     total_euro_cents: totalOf(items.rows),
   };
@@ -122,11 +130,15 @@ export async function lockCart(transaction: PoolClient, purchaseCode: string): P
 /** Use this before any change that is no longer allowed after payment. */
 export async function lockUnpaidCart(transaction: PoolClient, purchaseCode: string): Promise<CartState> {
   const cart = await lockCart(transaction, purchaseCode);
+  refusePaidCart(cart);
+  return cart;
+}
+
+function refusePaidCart(cart: CartState): void {
   if (cart.is_paid) {
     throw new BuyerError(
-      'This purchase is already paid, so it can no longer change. ' +
+      'This purchase is already paid, so its cart is closed. ' +
         'Call get_order to see it, or create_cart to buy something else.',
     );
   }
-  return cart;
 }

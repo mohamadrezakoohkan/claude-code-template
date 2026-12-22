@@ -4,13 +4,21 @@ import { test } from 'node:test';
 import type { Pool } from 'pg';
 import { type CartResult, ebookId, openTestShop, type OrderResult, paymentFor } from './test-shop.ts';
 
+/** Makes the tables of an older version of the shop, which had only these files. */
+async function runSqlFiles(db: Pool, fileNames: string[]): Promise<void> {
+  await db.query(
+    'CREATE TABLE applied_sql_files (file_name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())',
+  );
+  for (const fileName of fileNames) {
+    await db.query(await readFile(new URL(`../database/${fileName}`, import.meta.url), 'utf8'));
+    await db.query('INSERT INTO applied_sql_files (file_name) VALUES ($1)', [fileName]);
+  }
+}
+
 /** Leaves the database as the first version of the shop did, when it only sold the e-book. */
 async function useFirstVersion(db: Pool): Promise<void> {
-  await db.query(await readFile(new URL('../database/001-first-purchase.sql', import.meta.url), 'utf8'));
+  await runSqlFiles(db, ['001-first-purchase.sql']);
   await db.query(`
-    CREATE TABLE applied_sql_files (file_name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now());
-    INSERT INTO applied_sql_files (file_name) VALUES ('001-first-purchase.sql');
-
     INSERT INTO products VALUES ('the-mending-hour', 'The Mending Hour (e-book)', 'A short e-book.', 490);
     INSERT INTO digital_files VALUES ('the-mending-hour', 'the-mending-hour.txt', 'text/plain; charset=utf-8', 'THE MENDING HOUR');
 
@@ -21,6 +29,24 @@ async function useFirstVersion(db: Pool): Promise<void> {
     INSERT INTO order_items SELECT id, 'the-mending-hour', 'The Mending Hour (e-book)', 450 FROM orders;
     INSERT INTO payments (order_id, amount_euro_cents, paid_at)
       SELECT id, 450, '2026-12-01T12:00:00Z' FROM orders WHERE code = 'order_paid';
+  `);
+}
+
+/** Leaves the database as the second version did, with one parcel collected, one paid and one not paid. */
+async function useSecondVersion(db: Pool): Promise<void> {
+  await runSqlFiles(db, ['001-first-purchase.sql', '002-physical-products.sql']);
+  await db.query(`
+    INSERT INTO products (id, name, description, type, price_euro_cents, stock)
+      VALUES ('sewing-tin', 'Sewing Tin', 'A small tin.', 'physical', 1850, 20);
+    INSERT INTO carts (code) VALUES ('collected'), ('paid'), ('unpaid');
+    INSERT INTO cart_items (cart_id, product_id, quantity) SELECT id, 'sewing-tin', 1 FROM carts;
+    INSERT INTO orders (cart_id, cart_version, pickup_point_id) SELECT id, version, 'old-market' FROM carts;
+    INSERT INTO order_items (order_id, product_id, product_name, quantity, price_euro_cents)
+      SELECT id, 'sewing-tin', 'Sewing Tin', 1, 1850 FROM orders;
+    INSERT INTO payments (order_id, amount_euro_cents, paid_at)
+      SELECT orders.id, 1850, '2026-12-01T12:00:00Z' FROM orders JOIN carts ON carts.id = cart_id WHERE code <> 'unpaid';
+    INSERT INTO collected_parcels (order_id, collected_at)
+      SELECT orders.id, '2026-12-01T13:00:00Z' FROM orders JOIN carts ON carts.id = cart_id WHERE code = 'collected';
   `);
 }
 
@@ -53,4 +79,20 @@ test('carts, orders and payments from before physical products still work, with 
 
   // Each purchase has one code, so the cart code of an order no longer opens anything.
   assert.match(await shop.callAndFail('get_cart', { purchase_code: 'cart_paid' }), /No cart or order/);
+});
+
+test('parcels from before the database refused unpaid ones are kept, and the others can still be collected', async (t) => {
+  const shop = await openTestShop(t, { prepareDatabase: useSecondVersion });
+  const ready_at = '2026-12-01T12:01:00.000Z';
+
+  const collected = await shop.call<OrderResult>('get_order', { purchase_code: 'collected' });
+  assert.equal(collected.items[0]!.status, 'collected');
+  assert.deepEqual(collected.parcel, { ready_at, ready_in_seconds: 0, collected_at: '2026-12-01T13:00:00.000Z' });
+
+  const paid = await shop.call<OrderResult>('get_order', { purchase_code: 'paid' });
+  assert.deepEqual(paid.parcel, { ready_at, ready_in_seconds: 0, collected_at: null });
+  assert.equal((await shop.call<OrderResult>('collect_parcel', { purchase_code: 'paid' })).items[0]!.status, 'collected');
+
+  const unpaid = await shop.call<OrderResult>('get_order', { purchase_code: 'unpaid' });
+  assert.equal((await shop.call<OrderResult>('pay_order', paymentFor(unpaid))).status, 'paid');
 });

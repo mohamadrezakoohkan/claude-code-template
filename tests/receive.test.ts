@@ -1,22 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { BuyerError } from '../backend/buyer-error.ts';
+import { getFile } from '../backend/delivery/digital-files.ts';
+import { checkout } from '../backend/orders/orders.ts';
 import {
   bowlId,
   type CartResult,
+  countRows,
   ebookId,
   fillCart,
+  letTimePass,
   openTestShop,
   type OrderResult,
   placeOrder,
   placePaidOrder,
-  type TestShop,
   tinId,
 } from './test-shop.ts';
-
-/** Makes every payment look older, so that a test does not have to wait. */
-async function letTimePass(shop: TestShop, seconds: number): Promise<void> {
-  await shop.db.query('UPDATE payments SET paid_at = paid_at - make_interval(secs => $1)', [seconds]);
-}
 
 test('a parcel is ready 60 seconds after payment, and not earlier', async (t) => {
   const shop = await openTestShop(t);
@@ -32,10 +31,49 @@ test('a parcel is ready 60 seconds after payment, and not earlier', async (t) =>
   assert.equal(early.items[0]!.status, 'on_its_way');
   const message = await shop.callAndFail('collect_parcel', { purchase_code });
   assert.ok(message.includes(early.parcel!.ready_at), message);
-  assert.deepEqual(await getOrder(), early, 'collecting too early changes nothing');
+  // The seconds left go down by themselves. Everything else must be the same.
+  const later = await getOrder();
+  later.parcel!.ready_in_seconds = early.parcel!.ready_in_seconds;
+  assert.deepEqual(later, early, 'collecting too early changes nothing');
 
   await letTimePass(shop, 10);
   assert.equal((await getOrder()).items[0]!.status, 'ready_for_pickup');
+});
+
+test('a buyer without a clock hears how many seconds are left until the parcel is ready', async (t) => {
+  const shop = await openTestShop(t);
+  const { purchase_code } = await placePaidOrder(shop, { [tinId]: 1 });
+  await letTimePass(shop, 49.5);
+  const { parcel, items } = await shop.call<OrderResult>('get_order', { purchase_code });
+  assert.match(items[0]!.next_action, /ready_in_seconds.*collect_parcel/);
+
+  /** The whole seconds left right now, rounded up, by the clock of the database, which the shop uses too. */
+  const secondsLeft = async () => {
+    const { rows } = await shop.db.query<{ now: Date }>('SELECT now()');
+    return Math.ceil((Date.parse(parcel!.ready_at) - rows[0]!.now.getTime()) / 1000);
+  };
+  // Looking before and after each answer keeps this exact, however slow the computer is.
+  const before = await secondsLeft();
+  const early = await shop.call<OrderResult>('get_order', { purchase_code });
+  const refusal = await shop.callAndFail('collect_parcel', { purchase_code });
+  const after = await secondsLeft();
+  const secondsInRefusal = Number(refusal.match(/Seconds until it is ready: (\d+) /)?.[1]);
+  for (const seconds of [early.parcel!.ready_in_seconds, secondsInRefusal]) {
+    assert.ok(seconds <= before && seconds >= after, `${seconds} is not from ${after} to ${before}`);
+  }
+
+  await letTimePass(shop, 100);
+  assert.equal((await shop.call<OrderResult>('get_order', { purchase_code })).parcel!.ready_in_seconds, 0);
+  assert.equal((await shop.call<OrderResult>('collect_parcel', { purchase_code })).parcel!.ready_in_seconds, 0);
+});
+
+test('the database itself refuses to record an unpaid parcel as collected', async (t) => {
+  const shop = await openTestShop(t);
+  await placeOrder(shop, { [tinId]: 1 });
+  await assert.rejects(
+    shop.db.query('INSERT INTO collected_parcels (order_id) SELECT id FROM orders'),
+    /violates foreign key/,
+  );
 });
 
 test('collecting a parcel again returns the first collected_at', async (t) => {
@@ -77,6 +115,8 @@ test('get_file only gives files from a paid order', async (t) => {
     { purchase_code: ebookOrder.purchase_code, product_id: 'no-such-product' },
   ]) {
     assert.match(await shop.callAndFail('get_file', { purchase_code, product_id }), /no file to get.*get_order/);
+    // The rule is in the shop itself, not in the tool.
+    await assert.rejects(getFile(shop.db, purchase_code, product_id), BuyerError);
   }
 });
 
@@ -107,4 +147,21 @@ test('checkout asks for a pickup point only when there is something to pick up',
   const order = await shop.call<OrderResult>('checkout', { purchase_code });
   assert.equal(order.pickup_point, null);
   assert.deepEqual(await storedPickupPoints(), [{ pickup_point_id: null }]);
+});
+
+test('checkout itself refuses a pickup point that does not exist, whoever calls it', async (t) => {
+  const shop = await openTestShop(t);
+  const { purchase_code } = await fillCart(shop, { [tinId]: 1 });
+  const { purchase_code: ebookCart } = await fillCart(shop, { [ebookId]: 1 });
+
+  // The checkout tool only lets known pickup points through, so this calls the function behind it.
+  for (const unknown of ['my-home', '']) {
+    await assert.rejects(checkout(shop.db, purchase_code, unknown), (error) => {
+      assert.ok(error instanceof BuyerError);
+      assert.match(error.message, /No pickup point has this pickup_point_id.*get_cart.*checkout/);
+      return true;
+    });
+    await assert.rejects(checkout(shop.db, ebookCart, unknown), /no physical product/);
+  }
+  assert.equal(await countRows(shop, 'orders'), 0);
 });

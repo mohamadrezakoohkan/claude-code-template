@@ -64,7 +64,9 @@ test('a cart holds as many of a physical product as the shop has', async (t) => 
     assert.match(await refusal(tinId, notWhole), /Invalid arguments for tool set_quantity/);
   }
   await shop.db.query('UPDATE products SET stock = 0 WHERE id = $1', [bowlId]);
-  assert.match(await refusal(bowlId, 1), /has only 0 left/);
+  const soldOut = await refusal(bowlId, 1);
+  assert.match(soldOut, /"Repaired Stoneware Bowl" is sold out.*find_products.*quantity 0 to remove/);
+  assert.doesNotMatch(soldOut, /from 0 to 0/);
 
   const cart = await shop.call<CartResult>('get_cart', { purchase_code });
   assert.deepEqual(quantitiesOf(cart), { [tinId]: 25 });
@@ -141,7 +143,7 @@ test('changing a cart and changing it back also needs a new checkout, but repeat
 });
 
 test('a paid cart is closed', async (t) => {
-  const shop = await openTestShop(t);
+  const shop = await openTestShop(t, { secondsUntilReady: 0 });
   const paidOrder = await placePaidOrder(shop, { [ebookId]: 1, [tinId]: 1 });
   const { purchase_code } = paidOrder;
 
@@ -152,7 +154,11 @@ test('a paid cart is closed', async (t) => {
   assert.match(await shop.callAndFail('checkout', { purchase_code, pickup_point_id: 'old-market' }), /already paid/);
 
   assert.deepEqual(await shop.call('get_order', { purchase_code }), paidOrder);
-  assert.match((await shop.call<CartResult>('get_cart', { purchase_code })).next_step, /is paid.*get_order/);
+
+  // The cart would show today's prices. Only the order shows what was paid.
+  await shop.db.query('UPDATE products SET price_euro_cents = 9900');
+  assert.match(await shop.callAndFail('get_cart', { purchase_code }), /already paid.*get_order/);
+  assert.equal((await shop.call<OrderResult>('get_order', { purchase_code })).total_euro_cents, 490 + 1850);
 });
 
 // In the next tests the first call is held up halfway, by locking the product it is busy with.
@@ -187,7 +193,7 @@ test('a cart change that arrives during a payment is refused', async (t) => {
   assert.equal(payment!.result?.status, 'paid');
   assert.match(change!.refusal ?? '', /already paid/);
   assert.match(checkout!.refusal ?? '', /already paid/);
-  assert.deepEqual(quantitiesOf(await shop.call<CartResult>('get_cart', { purchase_code })), { [tinId]: 1 });
+  assert.deepEqual(quantitiesOf(await shop.call<OrderResult>('get_order', { purchase_code })), { [tinId]: 1 });
 });
 
 test('a payment never pays for a checkout that arrived just before it', async (t) => {
@@ -211,24 +217,44 @@ test('a payment never pays for a checkout that arrived just before it', async (t
 test('changes, checkouts and payments in any order only ever charge what a checkout showed', async (t) => {
   const shop = await openTestShop(t);
 
-  await Promise.all(
+  const payments = await Promise.all(
     Array.from({ length: 10 }, async (_, buyer) => {
       const order = await placeOrder(shop, { [ebookId]: 1 });
       const { purchase_code } = order;
-      const steps = [
-        () => shop.attempt('set_quantity', { purchase_code, product_id: tinId, quantity: 1 }),
-        () => shop.attempt('checkout', { purchase_code, pickup_point_id: 'old-market' }),
-        () => shop.attempt<OrderResult>('pay_order', paymentFor(order)),
+      const calls = [
+        { tool: 'set_quantity', args: { purchase_code, product_id: tinId, quantity: 1 } },
+        { tool: 'checkout', args: { purchase_code, pickup_point_id: 'old-market' } },
+        { tool: 'pay_order', args: paymentFor(order) },
       ];
-      // Each buyer starts with another step.
-      const inOrder = steps.map((_, index) => steps[(index + buyer) % steps.length]!);
-      await Promise.all(inOrder.map((step) => step()));
-
+      // Each buyer starts with another call.
+      const inOrder = calls.map((_, index) => calls[(index + buyer) % calls.length]!);
+      const outcomes = await Promise.all(
+        inOrder.map(async ({ tool, args }) => [tool, await shop.attempt<OrderResult>(tool, args)] as const),
+      );
+      const { set_quantity: change, checkout, pay_order: payment } = Object.fromEntries(outcomes);
       const latest = await shop.call<OrderResult>('get_order', { purchase_code });
-      if (latest.status === 'paid') assert.deepEqual(quantitiesOf(latest), { [ebookId]: 1 });
+
+      if (payment!.result) {
+        // The payment came before the change, so the change was too late.
+        assert.equal(payment!.result.status, 'paid');
+        assert.match(change!.refusal ?? '', /already paid/);
+        assert.match(checkout!.refusal ?? '', /already paid|no physical product/);
+        assert.equal(latest.status, 'paid');
+        assert.equal(latest.total_euro_cents, 490);
+        assert.deepEqual(quantitiesOf(latest), { [ebookId]: 1 });
+      } else {
+        // Only the change can be the reason. The checkout worked if it came after the change.
+        assert.match(payment!.refusal, /cart changed|latest checkout of this cart is number 2, not 1/);
+        assert.equal(change!.refusal, undefined);
+        if (checkout!.refusal) assert.match(checkout!.refusal, /no physical product/);
+        assert.equal(latest.status, 'awaiting_payment');
+        assert.deepEqual(quantitiesOf(latest), checkout!.result ? { [ebookId]: 1, [tinId]: 1 } : { [ebookId]: 1 });
+      }
+      return payment!;
     }),
   );
 
-  const wrongAmounts = await shop.db.query('SELECT 1 FROM payments WHERE amount_euro_cents <> 490');
-  assert.equal(wrongAmounts.rows.length, 0);
+  const paid = payments.filter((payment) => payment.result);
+  const saved = await shop.db.query('SELECT amount_euro_cents FROM payments');
+  assert.deepEqual(saved.rows, paid.map(() => ({ amount_euro_cents: 490 })));
 });

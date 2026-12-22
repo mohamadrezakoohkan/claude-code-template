@@ -39,7 +39,7 @@ export type OrderResult = {
   items: (Item & { status: string; next_action: string })[];
   total_euro_cents: number;
   pickup_point: PickupPoint | null;
-  parcel: { ready_at: string; collected_at: string | null } | null;
+  parcel: { ready_at: string; ready_in_seconds: number; collected_at: string | null } | null;
   downloads: { product_id: string; file_name: string; url: string }[];
   notices: string[];
   next_step: string;
@@ -65,7 +65,10 @@ type ShopOptions = {
   protocol?: 'legacy' | 'auto';
   /** How long the shop waits for its database. Tests of that limit make it short. */
   databaseTimeLimitMs?: number;
-  /** How long after payment a parcel is ready. Without it, as long as in the real shop. */
+  /**
+   * How long after payment a parcel is ready. Without it, as long as in the real shop.
+   * With 0, two answers about the same order are equal: no seconds count down.
+   */
   secondsUntilReady?: number;
   /** Fills the database before the shop starts, as if an older version of the shop had used it. */
   prepareDatabase?: (db: Pool) => Promise<void>;
@@ -152,6 +155,11 @@ export async function stockOf(shop: TestShop, productId: string): Promise<number
 
 export async function countRows(shop: TestShop, table: 'orders' | 'order_items' | 'payments'): Promise<number> {
   return (await shop.db.query(`SELECT 1 FROM ${table}`)).rows.length;
+}
+
+/** Makes every payment look older, so that a test does not have to wait. A parcel's ready_at moves along. */
+export async function letTimePass(shop: TestShop, seconds: number): Promise<void> {
+  await shop.db.query('UPDATE payments SET paid_at = paid_at - make_interval(secs => $1)', [seconds]);
 }
 
 type UndoSteps = (() => Promise<unknown>)[];

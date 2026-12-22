@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
 import {
   bowlId,
   type CartResult,
   countRows,
   ebookId,
   fillCart,
+  letTimePass,
   openTestShop,
   type OrderResult,
   paymentFor,
@@ -86,7 +86,7 @@ for (const protocol of ['legacy', 'auto'] as const) {
 }
 
 test('a buyer gets a physical product, from find to receive', async (t) => {
-  const shop = await openTestShop(t, { secondsUntilReady: 1 });
+  const shop = await openTestShop(t);
 
   const { products } = await shop.call<ProductsResult>('find_products');
   const tin = products.find((product) => product.product_id === tinId);
@@ -113,28 +113,28 @@ test('a buyer gets a physical product, from find to receive', async (t) => {
   const paidOrder = await shop.call<OrderResult>('pay_order', paymentFor(order));
   assert.equal(paidOrder.status, 'paid');
   assert.equal(paidOrder.items[0]!.status, 'on_its_way');
-  assert.match(paidOrder.items[0]!.next_action, /ready_at.*collect_parcel/);
+  assert.match(paidOrder.items[0]!.next_action, /ready_in_seconds.*collect_parcel/);
   assert.deepEqual(paidOrder.downloads, []);
   assert.equal(await stockOf(shop, tinId), 23);
 
-  const readyAt = paidOrder.parcel!.ready_at;
-  assert.ok((await shop.callAndFail('collect_parcel', { purchase_code })).includes(readyAt));
+  assert.ok((await shop.callAndFail('collect_parcel', { purchase_code })).includes(paidOrder.parcel!.ready_at));
 
   // Nothing runs in between: the status is different only because it is later.
-  await sleep(1100);
+  await letTimePass(shop, 60);
   const readyOrder = await shop.call<OrderResult>('get_order', { purchase_code });
   assert.equal(readyOrder.items[0]!.status, 'ready_for_pickup');
   assert.match(readyOrder.items[0]!.next_action, /collect_parcel/);
-  assert.deepEqual(readyOrder.parcel, { ready_at: readyAt, collected_at: null });
+  const { ready_at } = readyOrder.parcel!;
+  assert.deepEqual(readyOrder.parcel, { ready_at, ready_in_seconds: 0, collected_at: null });
 
   const collected = await shop.call<OrderResult>('collect_parcel', { purchase_code });
   assert.equal(collected.items[0]!.status, 'collected');
-  assert.ok(collected.parcel!.collected_at! >= readyAt);
+  assert.ok(collected.parcel!.collected_at! >= ready_at);
   assert.deepEqual(await shop.call('get_order', { purchase_code }), collected);
 });
 
 test('a buyer gets digital and physical products from one order', async (t) => {
-  const shop = await openTestShop(t, { secondsUntilReady: 0 });
+  const shop = await openTestShop(t);
   const order = await placeOrder(shop, { [bowlId]: 1, [ebookId]: 1, [tinId]: 3 });
   const { purchase_code } = order;
   assert.equal(order.total_euro_cents, 6400 + 490 + 3 * 1850);
@@ -142,9 +142,9 @@ test('a buyer gets digital and physical products from one order', async (t) => {
   const paidOrder = await shop.call<OrderResult>('pay_order', paymentFor(order));
   const statuses = (result: OrderResult) => Object.fromEntries(result.items.map((item) => [item.product_id, item.status]));
   assert.deepEqual(statuses(paidOrder), {
-    [bowlId]: 'ready_for_pickup',
+    [bowlId]: 'on_its_way',
     [ebookId]: 'ready_to_download',
-    [tinId]: 'ready_for_pickup',
+    [tinId]: 'on_its_way',
   });
   assert.deepEqual([await stockOf(shop, bowlId), await stockOf(shop, tinId)], [0, 22]);
   const payments = await shop.db.query('SELECT amount_euro_cents FROM payments');
@@ -154,6 +154,12 @@ test('a buyer gets digital and physical products from one order', async (t) => {
   assert.equal(content, originalFile);
 
   // One parcel holds both physical products. The e-book has nothing to do with it.
+  await letTimePass(shop, 60);
+  assert.deepEqual(statuses(await shop.call<OrderResult>('get_order', { purchase_code })), {
+    [bowlId]: 'ready_for_pickup',
+    [ebookId]: 'ready_to_download',
+    [tinId]: 'ready_for_pickup',
+  });
   const collected = await shop.call<OrderResult>('collect_parcel', { purchase_code });
   assert.deepEqual(statuses(collected), {
     [bowlId]: 'collected',
@@ -201,6 +207,39 @@ test('every tool refuses a field it does not know', async (t) => {
   // The refused calls changed nothing.
   assert.deepEqual(await shop.call('get_order', { purchase_code }), order);
   assert.equal(await countRows(shop, 'orders'), 1);
+});
+
+test('a buyer who leaves out a field reads which one, and where to find its value', async (t) => {
+  const shop = await openTestShop(t);
+  const { purchase_code } = await fillCart(shop, { [tinId]: 1 });
+  const whereToFind: Record<string, RegExp> = {
+    purchase_code: /purchase_code: [^:]*: The private code from create_cart/,
+    product_id: /product_id: [^:]*: The product_id from find_products/,
+    quantity: /quantity: [^:]*: how many of the product/,
+    checkout_number: /checkout_number: [^:]*: the checkout_number that checkout and get_order show/,
+  };
+
+  const { tools } = await shop.client.listTools();
+  for (const { name, inputSchema } of tools) {
+    const required = inputSchema.required ?? [];
+    if (required.length === 0) continue;
+    const message = await shop.callAndFail(name, {});
+    for (const field of required) assert.match(message, whereToFind[field]!, name);
+    assert.doesNotMatch(message, /undefined/);
+  }
+
+  // Whether a pickup point is needed depends on the cart, so the shop itself asks for it.
+  assert.match(await shop.callAndFail('checkout', { purchase_code }), /needs a pickup_point_id.*get_cart/);
+  const unknown = await shop.callAndFail('checkout', { purchase_code, pickup_point_id: 'my-home' });
+  assert.match(unknown, /pickup_point_id: Give one of north-station.*get_cart/);
+});
+
+test('a wrong simulate_decline charges nothing and says what to give', async (t) => {
+  const shop = await openTestShop(t);
+  const order = await placeOrder(shop);
+  const message = await shop.callAndFail('pay_order', { ...paymentFor(order), simulate_decline: 'true' });
+  assert.match(message, /simulate_decline: [^:]*leave it out to pay/);
+  assert.equal(await countRows(shop, 'payments'), 0);
 });
 
 test('the tools explain themselves to a buyer who has no other help', async (t) => {

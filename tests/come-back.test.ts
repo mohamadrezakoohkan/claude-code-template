@@ -34,8 +34,8 @@ test('a buyer who comes back with only the code can finish by doing what each an
   await shop.call('pay_order', paymentFor(order));
 
   // Later, again with only the code: the cart leads to the order, and the order to both products.
-  const paidCart = await shop.call<CartResult>('get_cart', { purchase_code });
-  assert.equal(toolNamedIn(paidCart.next_step), 'get_order');
+  const paidCart = await shop.callAndFail('get_cart', { purchase_code });
+  assert.equal(toolNamedIn(paidCart), 'get_order');
   const paidOrder = await shop.call<OrderResult>('get_order', { purchase_code });
   const nextTools = Object.fromEntries(paidOrder.items.map((item) => [item.product_id, toolNamedIn(item.next_action)]));
   assert.deepEqual(nextTools, { [tinId]: 'collect_parcel', [ebookId]: 'get_file' });

@@ -2,6 +2,7 @@ import type { Pool } from 'pg';
 import * as z from 'zod';
 import { type Cart, getCart } from '../cart/cart.ts';
 import { listFiles } from '../delivery/digital-files.ts';
+import { type PaidItemStatus, statusOfPaidItem } from '../delivery/item-status.ts';
 import { getParcel } from '../delivery/parcels.ts';
 import { needsPickupPoint, pickupPoints } from '../delivery/pickup-points.ts';
 import { getOrder } from '../orders/orders.ts';
@@ -71,7 +72,14 @@ export const orderResult = z.object({
   total_euro_cents: euroCents,
   pickup_point: pickupPoint.nullable().describe('Where the parcel goes. null without a physical product'),
   parcel: z
-    .object({ ready_at: time, collected_at: time.nullable() })
+    .object({
+      ready_at: time,
+      ready_in_seconds: z
+        .number()
+        .int()
+        .describe('How many seconds to wait, from this answer, until the parcel is ready. 0 when it is ready'),
+      collected_at: time.nullable(),
+    })
     .nullable()
     .describe('All physical products of the order, in one parcel. null until the order is paid'),
   downloads: z
@@ -100,7 +108,6 @@ export async function describeCart(db: Pool, purchase_code: string): Promise<z.i
 }
 
 function nextStepOfCart(cart: Cart): string {
-  if (cart.is_paid) return 'This purchase is paid. Call get_order with this purchase_code to receive it.';
   if (cart.items.length === 0) {
     return (
       'Save the purchase_code now: it is the only key to this cart and its order, and it cannot be recovered. ' +
@@ -147,19 +154,21 @@ export async function describeOrder(
   return {
     ...whatWasOrdered,
     items: order.items.map((item) => {
-      const status = item.type === 'digital' ? 'ready_to_download' : parcel!.status;
+      const status = statusOfPaidItem(item.type, parcel);
       return { ...item, status, next_action: nextActions[status] };
     }),
-    parcel: parcel ? { ready_at: parcel.ready_at, collected_at: parcel.collected_at } : null,
+    parcel: parcel
+      ? { ready_at: parcel.ready_at, ready_in_seconds: parcel.ready_in_seconds, collected_at: parcel.collected_at }
+      : null,
     downloads: files.map((file) => ({ ...file, url: downloadLink(shopUrl, purchase_code, file.product_id) })),
     next_step:
       'Follow the next_action of each item. Keep the purchase_code: get_order shows this order again at any time.',
   };
 }
 
-const nextActions = {
+const nextActions: Record<PaidItemStatus, string> = {
   ready_to_download: 'Call get_file with this product_id to get the content, or open its url in downloads.',
-  on_its_way: 'Wait until the ready_at of the parcel, then call collect_parcel.',
+  on_its_way: 'Wait as many seconds as the ready_in_seconds of the parcel says, then call collect_parcel.',
   ready_for_pickup: 'Call collect_parcel to collect the parcel at the pickup point.',
   collected: 'Nothing: the buyer has it.',
 };
