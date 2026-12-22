@@ -5,11 +5,13 @@ import {
   type CartResult,
   ebookId,
   fillCart,
+  lessonId,
   openTestShop,
   type OrderResult,
   paymentFor,
   placeOrder,
   stockOf,
+  type TimesResult,
   tinId,
 } from './test-shop.ts';
 
@@ -63,4 +65,31 @@ test('when a product sells out before payment, the buyer can still buy the rest'
   assert.equal(paidOrder.status, 'paid');
   assert.equal(paidOrder.total_euro_cents, 3 * 1850 + 490);
   assert.deepEqual([await stockOf(shop, bowlId), await stockOf(shop, tinId)], [0, 0]);
+});
+
+test('when a time is taken before payment, the buyer can choose another one, or buy the rest', async (t) => {
+  const shop = await openTestShop(t);
+  const start = '2027-01-04T15:00:00+01:00';
+  const orders = [];
+  for (let buyer = 1; buyer <= 3; buyer++) orders.push(await placeOrder(shop, { [lessonId]: start, [ebookId]: 1 }));
+  await shop.call('pay_order', paymentFor(orders[0]!));
+
+  // The second buyer chooses another time.
+  const { purchase_code } = orders[1]!;
+  const taken = await shop.callAndFail('pay_order', paymentFor(orders[1]!));
+  assert.equal(toolNamedIn(taken), 'find_times');
+  const { times, next_step } = await shop.call<TimesResult>('find_times', { product_id: lessonId });
+  assert.equal(toolNamedIn(next_step), 'set_time');
+  const cart = await shop.call<CartResult>('set_time', { purchase_code, product_id: lessonId, start: times[0]!.start });
+  assert.equal(toolNamedIn(cart.next_step), 'checkout');
+  const newOrder = await shop.call<OrderResult>('checkout', { purchase_code });
+  const paidOrder = await shop.call<OrderResult>('pay_order', paymentFor(newOrder));
+  assert.deepEqual(paidOrder.items.find((item) => item.product_id === lessonId)?.service_time, times[0]);
+
+  // The third buyer removes the service, which the same message also explains.
+  assert.match(taken, /set_quantity with quantity 0 to remove the service/);
+  const thirdBuyer = { purchase_code: orders[2]!.purchase_code };
+  await shop.call('set_quantity', { ...thirdBuyer, product_id: lessonId, quantity: 0 });
+  const ebookOrder = await shop.call<OrderResult>('checkout', thirdBuyer);
+  assert.equal((await shop.call<OrderResult>('pay_order', paymentFor(ebookOrder))).total_euro_cents, 490);
 });

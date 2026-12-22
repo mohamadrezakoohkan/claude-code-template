@@ -108,7 +108,7 @@ test('when one product is missing, the payment changes nothing at all', async (t
   assert.deepEqual([await stockOf(shop, bowlId), await stockOf(shop, tinId)], [1, 1]);
   assert.equal(await countRows(shop, 'payments'), 0);
   assert.deepEqual(await shop.call('get_order', { purchase_code }), order);
-  assert.match(await shop.callAndFail('get_file', { purchase_code, product_id: ebookId }), /not paid yet/);
+  assert.match(await shop.callAndFail('get_file', { purchase_code, product_id: ebookId }), /no file to get yet: this order is not paid/);
 
   // Once the product is there again, the same payment works.
   await shop.db.query('UPDATE products SET stock = 2 WHERE id = $1', [tinId]);

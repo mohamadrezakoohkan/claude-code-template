@@ -5,6 +5,7 @@ import {
   type CartResult,
   ebookId,
   fillCart,
+  lessonId,
   openTestShop,
   type OrderResult,
   paymentFor,
@@ -48,6 +49,7 @@ test('every tool answers every wrong code with the same words', async (t) => {
   const log = t.mock.method(console, 'error', () => {});
   const otherInput = {
     set_quantity: { product_id: ebookId, quantity: 1 },
+    set_time: { product_id: lessonId, start: '2027-01-04T10:00:00+01:00' },
     get_cart: {},
     checkout: {},
     pay_order: { checkout_number: 1 },
@@ -79,6 +81,8 @@ test('a product_id with a NUL character is wrong like any other', async (t) => {
   for (const [tool, input] of [
     ['set_quantity', { purchase_code: openCart, quantity: 1 }],
     ['get_file', { purchase_code }],
+    ['find_times', {}],
+    ['set_time', { purchase_code: openCart, start: '2027-01-04T10:00:00+01:00' }],
   ] as const) {
     const wrong = await shop.callAndFail(tool, { ...input, product_id: 'nonsense' });
     assert.equal(await shop.callAndFail(tool, { ...input, product_id: `${ebookId}\0` }), wrong);

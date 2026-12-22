@@ -7,13 +7,16 @@ import {
   countRows,
   ebookId,
   fillCart,
+  lessonId,
   letTimePass,
   openTestShop,
   type OrderResult,
   paymentFor,
   placeOrder,
   placePaidOrder,
+  repairId,
   stockOf,
+  type TimesResult,
   tinId,
 } from './test-shop.ts';
 
@@ -48,7 +51,15 @@ for (const protocol of ['legacy', 'auto'] as const) {
     const { purchase_code } = emptyCart;
 
     const cart = await shop.call<CartResult>('set_quantity', { purchase_code, product_id: ebookId, quantity: 1 });
-    const item = { product_id: ebookId, product_name: ebook.name, type: 'digital', quantity: 1, price_euro_cents: 490 };
+    const item = {
+      product_id: ebookId,
+      product_name: ebook.name,
+      type: 'digital',
+      quantity: 1,
+      price_euro_cents: 490,
+      service_time: null,
+      service_place: null,
+    };
     assert.deepEqual(cart.items, [item]);
     assert.equal(cart.total_euro_cents, 490);
     assert.deepEqual(cart.pickup_points, []);
@@ -117,7 +128,7 @@ test('a buyer gets a physical product, from find to receive', async (t) => {
   assert.deepEqual(paidOrder.downloads, []);
   assert.equal(await stockOf(shop, tinId), 23);
 
-  assert.ok((await shop.callAndFail('collect_parcel', { purchase_code })).includes(paidOrder.parcel!.ready_at));
+  assert.ok((await shop.callAndFail('collect_parcel', { purchase_code })).includes(paidOrder.parcel!.ready_at_label));
 
   // Nothing runs in between: the status is different only because it is later.
   await letTimePass(shop, 60);
@@ -125,7 +136,7 @@ test('a buyer gets a physical product, from find to receive', async (t) => {
   assert.equal(readyOrder.items[0]!.status, 'ready_for_pickup');
   assert.match(readyOrder.items[0]!.next_action, /collect_parcel/);
   const { ready_at } = readyOrder.parcel!;
-  assert.deepEqual(readyOrder.parcel, { ready_at, ready_in_seconds: 0, collected_at: null });
+  assert.partialDeepStrictEqual(readyOrder.parcel, { ready_in_seconds: 0, collected_at: null, collected_at_label: null });
 
   const collected = await shop.call<OrderResult>('collect_parcel', { purchase_code });
   assert.equal(collected.items[0]!.status, 'collected');
@@ -168,6 +179,82 @@ test('a buyer gets digital and physical products from one order', async (t) => {
   });
 });
 
+test('a buyer gets a service, from find to receive', async (t) => {
+  const shop = await openTestShop(t);
+
+  const { products } = await shop.call<ProductsResult>('find_products');
+  const lesson = products.find((product) => product.product_id === lessonId);
+  assert.equal(lesson?.type, 'service');
+  assert.equal(lesson.stock, null);
+
+  const { times, service_place } = await shop.call<TimesResult>('find_times', { product_id: lessonId });
+  const service_time = times[5]!;
+  assert.deepEqual(service_time, {
+    start: '2027-01-04T15:00:00+01:00',
+    time_zone: 'Europe/Madrid',
+    label: 'Monday 4 January 2027, 15:00-16:00, Madrid time (UTC+1)',
+  });
+
+  const { purchase_code } = await shop.call<CartResult>('create_cart');
+  const cart = await shop.call<CartResult>('set_time', { purchase_code, product_id: lessonId, start: service_time.start });
+  const item = {
+    product_id: lessonId,
+    product_name: lesson.name,
+    type: 'service',
+    quantity: 1,
+    price_euro_cents: lesson.price_euro_cents,
+    service_time,
+    service_place,
+  };
+  assert.deepEqual(cart.items, [item]);
+  assert.deepEqual(cart.pickup_points, []);
+  assert.deepEqual(await shop.call('get_cart', { purchase_code }), cart);
+
+  const order = await shop.call<OrderResult>('checkout', { purchase_code });
+  assert.partialDeepStrictEqual(order.items, [{ ...item, status: 'awaiting_payment' }]);
+  assert.equal(await countRows(shop, 'booked_times'), 0, 'a checkout reserves nothing');
+
+  const paidOrder = await shop.call<OrderResult>('pay_order', paymentFor(order));
+  assert.partialDeepStrictEqual(paidOrder.items, [{ ...item, status: 'booked' }]);
+  assert.match(paidOrder.items[0]!.next_action, /service_place.*service_time.*show your code: the purchase_code/);
+  assert.deepEqual([paidOrder.downloads, paidOrder.parcel, paidOrder.pickup_point], [[], null, null]);
+  assert.deepEqual(await shop.call('get_order', { purchase_code }), paidOrder);
+
+  const { times: timesLeft } = await shop.call<TimesResult>('find_times', { product_id: lessonId });
+  assert.deepEqual(timesLeft, times.filter((time) => time !== times[5]));
+});
+
+test('a buyer gets all three types of product from one order', async (t) => {
+  const shop = await openTestShop(t, { secondsUntilReady: 0 });
+  const order = await placeOrder(shop, {
+    [ebookId]: 1,
+    [tinId]: 2,
+    [lessonId]: '2027-01-04T15:00:00+01:00',
+    [repairId]: '2027-01-05T10:00:00+01:00',
+  });
+  const { purchase_code } = order;
+  assert.equal(order.total_euro_cents, 490 + 2 * 1850 + 3500 + 2800);
+
+  await shop.call('pay_order', paymentFor(order));
+  await shop.call('collect_parcel', { purchase_code });
+  const { content } = await shop.call<FileResult>('get_file', { purchase_code, product_id: ebookId });
+
+  assert.equal(content, originalFile);
+  const received = await shop.call<OrderResult>('get_order', { purchase_code });
+  const receivedItems = Object.fromEntries(
+    received.items.map((item) => [item.product_id, [item.status, item.service_time?.label]]),
+  );
+  assert.deepEqual(receivedItems, {
+    [ebookId]: ['ready_to_download', undefined],
+    [tinId]: ['collected', undefined],
+    [lessonId]: ['booked', 'Monday 4 January 2027, 15:00-16:00, Madrid time (UTC+1)'],
+    [repairId]: ['booked', 'Tuesday 5 January 2027, 10:00-11:00, Madrid time (UTC+1)'],
+  });
+  assert.equal(await stockOf(shop, tinId), 23);
+  const payments = await shop.db.query('SELECT amount_euro_cents FROM payments');
+  assert.deepEqual(payments.rows, [{ amount_euro_cents: order.total_euro_cents }]);
+});
+
 test('a program can look at a download without fetching it', async (t) => {
   const shop = await openTestShop(t);
   const { downloads } = await placePaidOrder(shop);
@@ -184,12 +271,14 @@ test('a program can look at a download without fetching it', async (t) => {
   assert.equal(download.headers.get('content-length'), String((await download.arrayBuffer()).byteLength));
 });
 
-test('every tool refuses a field it does not know', async (t) => {
+test('every tool refuses a field it does not know, and names the fields it does know', async (t) => {
   const shop = await openTestShop(t);
   const order = await placeOrder(shop);
   const { purchase_code } = order;
   const correctInput: Record<string, Record<string, unknown>> = {
     set_quantity: { purchase_code, product_id: ebookId, quantity: 0 },
+    find_times: { product_id: lessonId },
+    set_time: { purchase_code, product_id: lessonId, start: '2027-01-04T15:00:00+01:00' },
     get_cart: { purchase_code },
     checkout: { purchase_code },
     pay_order: paymentFor(order),
@@ -199,10 +288,13 @@ test('every tool refuses a field it does not know', async (t) => {
   };
 
   const { tools } = await shop.client.listTools();
-  for (const { name } of tools) {
+  for (const { name, inputSchema } of tools) {
     const message = await shop.callAndFail(name, { ...correctInput[name], email: 'buyer@example.com' });
-    assert.match(message, /Unrecognized key: "email"/);
+    const fields = Object.keys(inputSchema.properties ?? {}).join(', ') || 'none';
+    assert.ok(message.endsWith(`Unknown field: email. The fields of this tool are: ${fields}`), message);
   }
+  const almostRight = await shop.callAndFail('checkout', { purchase_code, pickup_point: 'old-market' });
+  assert.match(almostRight, /Unknown field: pickup_point\. The fields of this tool are: purchase_code, pickup_point_id$/);
 
   // The refused calls changed nothing.
   assert.deepEqual(await shop.call('get_order', { purchase_code }), order);
@@ -216,6 +308,7 @@ test('a buyer who leaves out a field reads which one, and where to find its valu
     purchase_code: /purchase_code: [^:]*: The private code from create_cart/,
     product_id: /product_id: [^:]*: The product_id from find_products/,
     quantity: /quantity: [^:]*: how many of the product/,
+    start: /start: [^:]*: The start of a free time from find_times/,
     checkout_number: /checkout_number: [^:]*: the checkout_number that checkout and get_order show/,
   };
 
@@ -253,7 +346,7 @@ test('the tools explain themselves to a buyer who has no other help', async (t) 
   }
   assert.deepEqual(
     tools.filter((tool) => tool.annotations?.readOnlyHint).map((tool) => tool.name),
-    ['find_products', 'get_cart', 'get_order', 'get_file'],
+    ['find_products', 'find_times', 'get_cart', 'get_order', 'get_file'],
   );
 
   // Each result names the tool that comes next.

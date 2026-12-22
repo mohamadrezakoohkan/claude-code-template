@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { BuyerError } from '../buyer-error.ts';
 
-export type ProductType = 'digital' | 'physical';
+export type ProductType = 'digital' | 'physical' | 'service';
 
 export type Product = {
   product_id: string;
@@ -9,7 +9,7 @@ export type Product = {
   description: string;
   type: ProductType;
   price_euro_cents: number;
-  /** How many are left. null for a digital product, which never runs out. */
+  /** How many are left. null for a digital product or a service, which have no stock. */
   stock: number | null;
 };
 
@@ -47,18 +47,22 @@ export async function refuseMissingStock(db: Pool | PoolClient, ordered: Ordered
 
 /** Takes everything that was ordered out of stock, or refuses. Undo the whole transaction when it refuses. */
 export async function takeStock(transaction: PoolClient, ordered: OrderedProduct[]): Promise<void> {
-  // Every payment locks products in the same order. Otherwise two payments could each hold a product
-  // that the other one is waiting for.
-  const physical = ordered
-    .filter((product) => product.type === 'physical')
-    .sort((a, b) => (a.product_id < b.product_id ? -1 : 1));
-
-  for (const { product_id } of physical) {
-    // NO KEY: only other payments wait for this lock. Filling a cart and checking out go on.
-    await transaction.query('SELECT 1 FROM products WHERE id = $1 FOR NO KEY UPDATE', [product_id]);
-  }
+  const physical = ordered.filter((product) => product.type === 'physical');
+  await lockProducts(transaction, physical.map((product) => product.product_id));
   await refuseMissingStock(transaction, physical);
   for (const { product_id, quantity } of physical) {
     await transaction.query('UPDATE products SET stock = stock - $2 WHERE id = $1', [product_id, quantity]);
+  }
+}
+
+/**
+ * Makes other payments for these products wait until this transaction ends. Every payment locks its physical
+ * products first and then its services, each group in the order of the ids. Otherwise two payments could each
+ * hold a product that the other one is waiting for.
+ */
+export async function lockProducts(transaction: PoolClient, productIds: string[]): Promise<void> {
+  for (const productId of productIds.toSorted()) {
+    // NO KEY: only other payments wait for this lock. Filling a cart and checking out go on.
+    await transaction.query('SELECT 1 FROM products WHERE id = $1 FOR NO KEY UPDATE', [productId]);
   }
 }

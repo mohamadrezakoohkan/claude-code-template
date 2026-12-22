@@ -32,15 +32,24 @@ export async function findFile(db: Pool, purchaseCode: string, productId: string
   return files.rows[0];
 }
 
-/** Gets a file for a buyer. Refuses when there is none, and says what to do next. */
+/** Gets a file for a buyer. Refuses when there is none, and says why and what to do next. */
 export async function getFile(db: Pool, purchaseCode: string, productId: string): Promise<DigitalFile> {
-  await getOrder(db, purchaseCode); // refuses a wrong code
-  const file = await findFile(db, purchaseCode, productId);
-  if (!file) {
+  const order = await getOrder(db, purchaseCode); // refuses a wrong code
+  const item = order.items.find((item) => item.product_id === productId);
+  if (!item) {
     throw new BuyerError(
-      'There is no file to get: the order is not paid yet, or it holds no digital product with this product_id. ' +
-        'Call get_order to see the next action of every item.',
+      'There is no file to get: this order holds no product with this product_id. Call get_order to see what it holds.',
     );
   }
+  if (item.type !== 'digital') {
+    throw new BuyerError(
+      `There is no file to get: "${item.product_name}" is not a digital product. Call get_order to see its next action.`,
+    );
+  }
+  if (order.status !== 'paid') {
+    throw new BuyerError('There is no file to get yet: this order is not paid. Call get_order to see what to do next.');
+  }
+  const file = await findFile(db, purchaseCode, productId);
+  if (!file) throw new Error(`The digital product ${productId} has no file`);
   return file;
 }

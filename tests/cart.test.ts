@@ -60,7 +60,7 @@ test('a cart holds as many of a physical product as the shop has', async (t) => 
     assert.match(await refusal(tinId, tooMany), /"Sewing Tin" has only 25 left/);
   }
   assert.match(await refusal(bowlId, 2), /has only 1 left/);
-  for (const notWhole of [-1, -1e300, 0.5, 1.5, '2', null]) {
+  for (const notWhole of [-1, -1e300, 0.5, 1.5, 1e-20, '2', null]) {
     assert.match(await refusal(tinId, notWhole), /Invalid arguments for tool set_quantity/);
   }
   await shop.db.query('UPDATE products SET stock = 0 WHERE id = $1', [bowlId]);

@@ -3,6 +3,8 @@ import type { Pool, PoolClient } from 'pg';
 import { inTransaction } from '../../database/connection.ts';
 import { BuyerError } from '../buyer-error.ts';
 import { findProduct, type ProductType } from '../catalog/products.ts';
+import { refuseWrongTime } from '../delivery/service-times.ts';
+import type { Clock } from '../delivery/shop-time.ts';
 
 /** One product in a cart or an order. The price is for one piece. */
 export type Item = {
@@ -11,6 +13,9 @@ export type Item = {
   type: ProductType;
   quantity: number;
   price_euro_cents: number;
+  /** The time the buyer chose and where to go. null for every product that is not a service. */
+  service_start: Date | null;
+  service_place: string | null;
 };
 
 export type Cart = {
@@ -42,7 +47,13 @@ export async function setQuantity(db: Pool, purchaseCode: string, productId: str
     const cart = await lockUnpaidCart(transaction, purchaseCode);
 
     const product = await findProduct(transaction, productId);
-    if (product.stock === null && quantity > 1) {
+    if (product.type === 'service' && quantity > 0) {
+      throw new BuyerError(
+        `"${product.name}" is a service, so it needs a time instead of a quantity. The cart was not changed. ` +
+          'Call find_times to see its free times, then set_time with one of them. Only quantity 0 works here: it removes the service.',
+      );
+    }
+    if (product.type === 'digital' && quantity > 1) {
       throw new BuyerError(`"${product.name}" is a digital product, so one is enough. Use quantity 1, or 0 to remove it.`);
     }
     if (product.stock === 0 && quantity > 0) {
@@ -58,20 +69,42 @@ export async function setQuantity(db: Pool, purchaseCode: string, productId: str
       );
     }
 
-    const change =
-      quantity === 0
-        ? await transaction.query('DELETE FROM cart_items WHERE cart_id = $1 AND product_id = $2', [cart.id, productId])
-        : await transaction.query(
-            `INSERT INTO cart_items (cart_id, product_id, quantity) VALUES ($1, $2, $3)
-             ON CONFLICT (cart_id, product_id) DO UPDATE SET quantity = excluded.quantity
-             WHERE cart_items.quantity <> excluded.quantity`,
-            [cart.id, productId, quantity],
-          );
-    // Repeating a call changes no row. Then the last checkout still matches the cart and can be paid.
-    if (change.rowCount !== 0) {
-      await transaction.query('UPDATE carts SET version = version + 1 WHERE id = $1', [cart.id]);
-    }
+    await saveItem(transaction, cart, productId, quantity, null);
   });
+}
+
+/** Puts a service in the cart at this time. If the cart already holds the service, the time is replaced. */
+export async function setTime(db: Pool, purchaseCode: string, productId: string, start: Date, now: Clock): Promise<void> {
+  await inTransaction(db, async (transaction) => {
+    const cart = await lockUnpaidCart(transaction, purchaseCode);
+    const product = await findProduct(transaction, productId);
+    await refuseWrongTime(transaction, product, start, now);
+    await saveItem(transaction, cart, productId, 1, start);
+  });
+}
+
+async function saveItem(
+  transaction: PoolClient,
+  cart: CartState,
+  productId: string,
+  quantity: number,
+  serviceStart: Date | null,
+): Promise<void> {
+  const change =
+    quantity === 0
+      ? await transaction.query('DELETE FROM cart_items WHERE cart_id = $1 AND product_id = $2', [cart.id, productId])
+      : await transaction.query(
+          `INSERT INTO cart_items (cart_id, product_id, quantity, service_start) VALUES ($1, $2, $3, $4)
+           ON CONFLICT (cart_id, product_id) DO UPDATE SET
+             quantity = excluded.quantity,
+             service_start = excluded.service_start
+           WHERE cart_items.quantity <> excluded.quantity OR cart_items.service_start <> excluded.service_start`,
+          [cart.id, productId, quantity, serviceStart],
+        );
+  // Repeating a call changes no row. Then the last checkout still matches the cart and can be paid.
+  if (change.rowCount !== 0) {
+    await transaction.query('UPDATE carts SET version = version + 1 WHERE id = $1', [cart.id]);
+  }
 }
 
 /**
@@ -83,9 +116,10 @@ export async function getCart(db: Pool | PoolClient, purchaseCode: string): Prom
   refusePaidCart(cart);
   const items = await db.query<Item>(
     `SELECT products.id AS product_id, products.name AS product_name, products.type,
-       cart_items.quantity, products.price_euro_cents
+       cart_items.quantity, products.price_euro_cents, cart_items.service_start, services.place AS service_place
      FROM cart_items
      JOIN products ON products.id = cart_items.product_id
+     LEFT JOIN services ON services.product_id = products.id
      WHERE cart_items.cart_id = $1
      ORDER BY products.name`,
     [cart.id],

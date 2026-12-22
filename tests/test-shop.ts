@@ -13,13 +13,30 @@ import { applyTableDefinitions } from '../database/tables.ts';
 export const ebookId = 'the-mending-hour';
 export const tinId = 'sewing-tin';
 export const bowlId = 'repaired-stoneware-bowl';
+export const lessonId = 'mending-lesson';
+export const repairId = 'repair-while-you-wait';
+
+/** What time it is in every test that does not bring its own clock: Monday 4 January 2027, 09:00 in the shop. */
+export const testNow = new Date('2027-01-04T09:00:00+01:00');
+
+export type ServiceTime = { start: string; time_zone: string; label: string };
+
+export type TimesResult = {
+  product_id: string;
+  product_name: string;
+  service_place: string;
+  times: ServiceTime[];
+  next_step: string;
+};
 
 export type Item = {
   product_id: string;
   product_name: string;
-  type: 'digital' | 'physical';
+  type: 'digital' | 'physical' | 'service';
   quantity: number;
   price_euro_cents: number;
+  service_time: ServiceTime | null;
+  service_place: string | null;
 };
 
 type PickupPoint = { pickup_point_id: string; name: string; address: string };
@@ -39,7 +56,14 @@ export type OrderResult = {
   items: (Item & { status: string; next_action: string })[];
   total_euro_cents: number;
   pickup_point: PickupPoint | null;
-  parcel: { ready_at: string; ready_in_seconds: number; collected_at: string | null } | null;
+  parcel: {
+    time_zone: string;
+    ready_at: string;
+    ready_at_label: string;
+    ready_in_seconds: number;
+    collected_at: string | null;
+    collected_at_label: string | null;
+  } | null;
   downloads: { product_id: string; file_name: string; url: string }[];
   notices: string[];
   next_step: string;
@@ -70,6 +94,8 @@ type ShopOptions = {
    * With 0, two answers about the same order are equal: no seconds count down.
    */
   secondsUntilReady?: number;
+  /** The clock that decides which times of a service have started. Without it, it is always testNow. */
+  now?: () => Date;
   /** Fills the database before the shop starts, as if an older version of the shop had used it. */
   prepareDatabase?: (db: Pool) => Promise<void>;
 };
@@ -85,7 +111,7 @@ export async function openTestShop(t: TestContext, options: ShopOptions = {}): P
   await applyTableDefinitions(db);
   await addSampleProducts(db);
 
-  const connector = await startConnector(db, 0, options.secondsUntilReady);
+  const connector = await startConnector(db, 0, options.secondsUntilReady, options.now ?? (() => testNow));
   undoSteps.push(() => connector.stop());
 
   const client = new Client(
@@ -122,20 +148,25 @@ export async function openTestShop(t: TestContext, options: ShopOptions = {}): P
   };
 }
 
-type Quantities = Record<string, number>;
+/** What to buy, as { product_id: quantity }. For a service, as { product_id: start of its time }. */
+type Contents = Record<string, number | string>;
 
 /** Makes a new cart that holds these products. */
-export async function fillCart(shop: TestShop, quantities: Quantities = { [ebookId]: 1 }): Promise<CartResult> {
+export async function fillCart(shop: TestShop, contents: Contents = { [ebookId]: 1 }): Promise<CartResult> {
   let cart = await shop.call<CartResult>('create_cart');
-  for (const [product_id, quantity] of Object.entries(quantities)) {
-    cart = await shop.call<CartResult>('set_quantity', { purchase_code: cart.purchase_code, product_id, quantity });
+  const { purchase_code } = cart;
+  for (const [product_id, content] of Object.entries(contents)) {
+    cart =
+      typeof content === 'number'
+        ? await shop.call<CartResult>('set_quantity', { purchase_code, product_id, quantity: content })
+        : await shop.call<CartResult>('set_time', { purchase_code, product_id, start: content });
   }
   return cart;
 }
 
 /** Orders these products without paying for them, at the first pickup point if one is needed. */
-export async function placeOrder(shop: TestShop, quantities?: Quantities): Promise<OrderResult> {
-  const { purchase_code, pickup_points } = await fillCart(shop, quantities);
+export async function placeOrder(shop: TestShop, contents?: Contents): Promise<OrderResult> {
+  const { purchase_code, pickup_points } = await fillCart(shop, contents);
   const pickup_point_id = pickup_points[0]?.pickup_point_id;
   return shop.call<OrderResult>('checkout', { purchase_code, pickup_point_id });
 }
@@ -145,15 +176,15 @@ export function paymentFor(order: OrderResult) {
   return { purchase_code: order.purchase_code, checkout_number: order.checkout_number };
 }
 
-export async function placePaidOrder(shop: TestShop, quantities?: Quantities): Promise<OrderResult> {
-  return shop.call<OrderResult>('pay_order', paymentFor(await placeOrder(shop, quantities)));
+export async function placePaidOrder(shop: TestShop, contents?: Contents): Promise<OrderResult> {
+  return shop.call<OrderResult>('pay_order', paymentFor(await placeOrder(shop, contents)));
 }
 
 export async function stockOf(shop: TestShop, productId: string): Promise<number> {
   return (await shop.db.query('SELECT stock FROM products WHERE id = $1', [productId])).rows[0].stock;
 }
 
-export async function countRows(shop: TestShop, table: 'orders' | 'order_items' | 'payments'): Promise<number> {
+export async function countRows(shop: TestShop, table: 'orders' | 'order_items' | 'payments' | 'booked_times'): Promise<number> {
   return (await shop.db.query(`SELECT 1 FROM ${table}`)).rows.length;
 }
 

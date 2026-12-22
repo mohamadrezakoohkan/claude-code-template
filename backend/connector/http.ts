@@ -5,20 +5,27 @@ import { localhostHostValidation, localhostOriginValidation, toNodeHandler } fro
 import { createMcpHandler } from '@modelcontextprotocol/server';
 import type { Pool } from 'pg';
 import { normalSecondsUntilReady } from '../delivery/parcels.ts';
+import type { Clock } from '../delivery/shop-time.ts';
 import { sendDownload } from './downloads.ts';
 import { createShopTools } from './tools.ts';
 
 /**
  * Starts the only way into the shop from outside: /mcp for the tools, /downloads for the files.
- * Port 0 picks any free port. A parcel is ready secondsUntilReady after its payment.
+ * Port 0 picks any free port. A parcel is ready secondsUntilReady after its payment. The clock decides which
+ * times of a service have started, wherever that matters: when listing, choosing, checking out and paying.
  */
-export async function startConnector(db: Pool, port: number, secondsUntilReady = normalSecondsUntilReady) {
+export async function startConnector(
+  db: Pool,
+  port: number,
+  secondsUntilReady = normalSecondsUntilReady,
+  now: Clock = () => new Date(),
+) {
   const server = createServer();
   server.listen(port, '127.0.0.1');
   await once(server, 'listening');
 
   const shopUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const mcpHandler = createMcpHandler(() => createShopTools(db, shopUrl, secondsUntilReady));
+  const mcpHandler = createMcpHandler(() => createShopTools(db, shopUrl, secondsUntilReady, now));
   const answerMcp = toNodeHandler(mcpHandler);
 
   // These two refuse web pages from other sites that try to reach this server through a visitor's browser.

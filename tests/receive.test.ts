@@ -14,6 +14,7 @@ import {
   type OrderResult,
   placeOrder,
   placePaidOrder,
+  testNow,
   tinId,
 } from './test-shop.ts';
 
@@ -24,13 +25,13 @@ test('a parcel is ready 60 seconds after payment, and not earlier', async (t) =>
 
   const payments = await shop.db.query<{ paid_at: Date }>('SELECT paid_at FROM payments');
   assert.equal(Date.parse(parcel!.ready_at) - payments.rows[0]!.paid_at.getTime(), 60_000);
-  assert.match(parcel!.ready_at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/, 'a time shows its offset: Z is UTC');
+  assert.match(parcel!.ready_at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{3})?\+0[12]:00$/, 'a time shows its offset');
 
   await letTimePass(shop, 50);
   const early = await getOrder();
   assert.equal(early.items[0]!.status, 'on_its_way');
   const message = await shop.callAndFail('collect_parcel', { purchase_code });
-  assert.ok(message.includes(early.parcel!.ready_at), message);
+  assert.ok(message.includes(early.parcel!.ready_at_label), message);
   // The seconds left go down by themselves. Everything else must be the same.
   const later = await getOrder();
   later.parcel!.ready_in_seconds = early.parcel!.ready_in_seconds;
@@ -108,13 +109,17 @@ test('get_file only gives files from a paid order', async (t) => {
   const tinOrder = await placePaidOrder(shop, { [tinId]: 1 });
   const ebookOrder = await placePaidOrder(shop, { [ebookId]: 1 });
 
-  for (const { purchase_code, product_id } of [
-    { purchase_code: unpaidOrder.purchase_code, product_id: ebookId },
-    { purchase_code: tinOrder.purchase_code, product_id: ebookId },
-    { purchase_code: tinOrder.purchase_code, product_id: tinId },
-    { purchase_code: ebookOrder.purchase_code, product_id: 'no-such-product' },
+  // Each refusal gives only the reason that applies.
+  for (const { order, product_id, reason } of [
+    { order: unpaidOrder, product_id: ebookId, reason: 'no file to get yet: this order is not paid.' },
+    { order: unpaidOrder, product_id: tinId, reason: 'no file to get: this order holds no product with this product_id.' },
+    { order: tinOrder, product_id: ebookId, reason: 'no file to get: this order holds no product with this product_id.' },
+    { order: tinOrder, product_id: tinId, reason: 'no file to get: "Sewing Tin" is not a digital product.' },
+    { order: ebookOrder, product_id: 'none', reason: 'no file to get: this order holds no product with this product_id.' },
   ]) {
-    assert.match(await shop.callAndFail('get_file', { purchase_code, product_id }), /no file to get.*get_order/);
+    const { purchase_code } = order;
+    const message = await shop.callAndFail('get_file', { purchase_code, product_id });
+    assert.ok(message.startsWith(`There is ${reason} Call get_order`), message);
     // The rule is in the shop itself, not in the tool.
     await assert.rejects(getFile(shop.db, purchase_code, product_id), BuyerError);
   }
@@ -156,12 +161,12 @@ test('checkout itself refuses a pickup point that does not exist, whoever calls 
 
   // The checkout tool only lets known pickup points through, so this calls the function behind it.
   for (const unknown of ['my-home', '']) {
-    await assert.rejects(checkout(shop.db, purchase_code, unknown), (error) => {
+    await assert.rejects(checkout(shop.db, purchase_code, unknown, () => testNow), (error) => {
       assert.ok(error instanceof BuyerError);
       assert.match(error.message, /No pickup point has this pickup_point_id.*get_cart.*checkout/);
       return true;
     });
-    await assert.rejects(checkout(shop.db, ebookCart, unknown), /no physical product/);
+    await assert.rejects(checkout(shop.db, ebookCart, unknown, () => testNow), /no physical product/);
   }
   assert.equal(await countRows(shop, 'orders'), 0);
 });

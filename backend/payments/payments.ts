@@ -3,18 +3,21 @@ import { inTransaction } from '../../database/connection.ts';
 import { BuyerError } from '../buyer-error.ts';
 import { lockCart } from '../cart/cart.ts';
 import { takeStock } from '../catalog/products.ts';
+import { bookTimes } from '../delivery/service-times.ts';
+import type { Clock } from '../delivery/shop-time.ts';
 import { getOrder } from '../orders/orders.ts';
 
 /**
- * Records a simulated payment of the full amount and takes the stock: both, or neither. Paying a paid
- * order again changes nothing. The buyer names the checkout they saw, so nobody pays for an order that
- * was replaced a moment before their payment arrived.
+ * Records a simulated payment of the full amount, takes the stock and books the times: all of it, or
+ * nothing. Paying a paid order again changes nothing. The buyer names the checkout they saw, so nobody
+ * pays for an order that was replaced a moment before their payment arrived.
  */
 export async function payOrder(
   db: Pool,
   purchaseCode: string,
   checkoutNumber: number,
   simulateDecline: boolean,
+  now: Clock,
 ): Promise<void> {
   await inTransaction(db, async (transaction) => {
     const cart = await lockCart(transaction, purchaseCode);
@@ -41,9 +44,11 @@ export async function payOrder(
     }
 
     await takeStock(transaction, order.items);
-    await transaction.query(
-      'INSERT INTO payments (order_id, amount_euro_cents) SELECT id, $2 FROM orders WHERE cart_id = $1',
+    const payment = await transaction.query<{ order_id: string }>(
+      `INSERT INTO payments (order_id, amount_euro_cents) SELECT id, $2 FROM orders WHERE cart_id = $1
+       RETURNING order_id`,
       [cart.id, order.total_euro_cents],
     );
+    await bookTimes(transaction, payment.rows[0]!.order_id, order.items, now);
   });
 }

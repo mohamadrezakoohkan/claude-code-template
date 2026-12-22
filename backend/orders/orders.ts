@@ -4,6 +4,8 @@ import { BuyerError } from '../buyer-error.ts';
 import { findCart, getCart, type Item, lockUnpaidCart, totalOf } from '../cart/cart.ts';
 import { refuseMissingStock } from '../catalog/products.ts';
 import { needsPickupPoint, pickupPoints } from '../delivery/pickup-points.ts';
+import { refuseUnavailableTimes } from '../delivery/service-times.ts';
+import type { Clock } from '../delivery/shop-time.ts';
 
 export type Order = {
   purchase_code: string;
@@ -19,16 +21,22 @@ export type Order = {
 
 /**
  * Turns the cart, as it is now, into its order. A cart has one order, so checking out again replaces what
- * the order held. It only checks the stock: the payment takes it.
+ * the order held. It only checks the stock and the times: the payment takes them.
  */
-export async function checkout(db: Pool, purchaseCode: string, pickupPointId?: string): Promise<void> {
+export async function checkout(
+  db: Pool,
+  purchaseCode: string,
+  pickupPointId: string | undefined,
+  now: Clock,
+): Promise<void> {
   await inTransaction(db, async (transaction) => {
     const cart = await lockUnpaidCart(transaction, purchaseCode);
     const { items } = await getCart(transaction, purchaseCode);
     if (items.length === 0) {
-      throw new BuyerError('This cart is empty, so there is nothing to check out. Call set_quantity first.');
+      throw new BuyerError('This cart is empty, so there is nothing to check out. Call set_quantity first, or set_time for a service.');
     }
     await refuseMissingStock(transaction, items);
+    await refuseUnavailableTimes(transaction, items, now);
 
     if (needsPickupPoint(items) && pickupPointId === undefined) {
       throw new BuyerError(
@@ -58,8 +66,8 @@ export async function checkout(db: Pool, purchaseCode: string, pickupPointId?: s
     const orderId = order.rows[0]!.id;
     await transaction.query('DELETE FROM order_items WHERE order_id = $1', [orderId]);
     await transaction.query(
-      `INSERT INTO order_items (order_id, product_id, product_name, quantity, price_euro_cents)
-       SELECT $1, products.id, products.name, cart_items.quantity, products.price_euro_cents
+      `INSERT INTO order_items (order_id, product_id, product_name, quantity, price_euro_cents, service_start)
+       SELECT $1, products.id, products.name, cart_items.quantity, products.price_euro_cents, cart_items.service_start
        FROM cart_items
        JOIN products ON products.id = cart_items.product_id
        WHERE cart_items.cart_id = $2`,
@@ -80,11 +88,13 @@ export async function getOrder(db: Pool | PoolClient, purchaseCode: string): Pro
   const rows = await db.query<OrderRow>(
     `SELECT orders.checkout_number, orders.pickup_point_id, orders.cart_version <> carts.version AS cart_has_changed,
        EXISTS (SELECT 1 FROM payments WHERE payments.order_id = orders.id) AS is_paid,
-       order_items.product_id, order_items.product_name, products.type, order_items.quantity, order_items.price_euro_cents
+       order_items.product_id, order_items.product_name, products.type, order_items.quantity, order_items.price_euro_cents,
+       order_items.service_start, services.place AS service_place
      FROM carts
      JOIN orders ON orders.cart_id = carts.id
      JOIN order_items ON order_items.order_id = orders.id
      JOIN products ON products.id = order_items.product_id
+     LEFT JOIN services ON services.product_id = products.id
      WHERE carts.code = $1
      ORDER BY order_items.product_name`,
     [purchaseCode],
@@ -95,12 +105,14 @@ export async function getOrder(db: Pool | PoolClient, purchaseCode: string): Pro
     throw new BuyerError('This cart is not checked out yet, so it has no order. Call checkout first.');
   }
 
-  const items = rows.rows.map(({ product_id, product_name, type, quantity, price_euro_cents }) => ({
-    product_id,
-    product_name,
-    type,
-    quantity,
-    price_euro_cents,
+  const items = rows.rows.map((row) => ({
+    product_id: row.product_id,
+    product_name: row.product_name,
+    type: row.type,
+    quantity: row.quantity,
+    price_euro_cents: row.price_euro_cents,
+    service_start: row.service_start,
+    service_place: row.service_place,
   }));
   return {
     purchase_code: purchaseCode,

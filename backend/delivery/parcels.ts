@@ -1,16 +1,17 @@
 import type { Pool } from 'pg';
 import { BuyerError } from '../buyer-error.ts';
 import { getOrder } from '../orders/orders.ts';
+import { labelOfMoment } from './shop-time.ts';
 
 /** How long after payment a parcel is ready. Tests pass their own number to the connector. */
 export const normalSecondsUntilReady = 60;
 
 export type Parcel = {
   status: 'on_its_way' | 'ready_for_pickup' | 'collected';
-  ready_at: string;
+  ready_at: Date;
   /** Whole seconds from now until ready_at, rounded up. 0 once the parcel is ready. */
   ready_in_seconds: number;
-  collected_at: string | null;
+  collected_at: Date | null;
 };
 
 /**
@@ -36,9 +37,9 @@ export async function getParcel(db: Pool, purchaseCode: string, secondsUntilRead
   const statusBeforePickup = readyInSeconds > 0 ? 'on_its_way' : 'ready_for_pickup';
   return {
     status: collected_at ? 'collected' : statusBeforePickup,
-    ready_at: readyAt.toISOString(),
+    ready_at: readyAt,
     ready_in_seconds: readyInSeconds,
-    collected_at: collected_at ? collected_at.toISOString() : null,
+    collected_at,
   };
 }
 
@@ -54,7 +55,7 @@ export async function collectParcel(db: Pool, purchaseCode: string, secondsUntil
   }
   if (parcel.status === 'on_its_way') {
     throw new BuyerError(
-      `The parcel is still on its way. Seconds until it is ready: ${parcel.ready_in_seconds} (at ${parcel.ready_at}). ` +
+      `The parcel is still on its way. Seconds until it is ready: ${parcel.ready_in_seconds} (${labelOfMoment(parcel.ready_at)}). ` +
         'Wait that long, then call collect_parcel again.',
     );
   }
