@@ -37,7 +37,7 @@ Online Shop: a general-purpose online shop for humans and AI agents.
 
 ## Stack and structure
 
-- **Interface:** A Claude artifact. It holds no business logic and calls the backend through a Claude connector (MCP).
+- **Interface:** A Claude artifact. It holds no business logic and calls the backend through a Claude connector (MCP). Its look, words and components follow `interface/DESIGN.md`.
 - **Backend:** One small server that owns products, stock, orders, and simulated payments. The artifact and agents use the same connector.
 - **Backend stack:** TypeScript, the official MCP TypeScript SDK, and PostgreSQL. Everything runs inside the project folder or a container.
 - **Folders:** Create each one when it gets its first code. `connector/` is the only way in from outside.
