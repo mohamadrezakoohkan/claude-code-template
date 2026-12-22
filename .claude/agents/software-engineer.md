@@ -7,7 +7,7 @@ description: >-
   code inline or using a general implementation agent, when the user asks to build, add, change, fix or
   restructure code here. Pass on the goal, what counts as done, and any decision the user already made.
   Do not use for checking finished work (qa-engineer), reviews (code-reviewer), only running tests
-  (test-runner), plans without code (/plan-feature), or changes to docs and Claude Code setup.
+  (test-runner), plans without code, or changes to docs and Claude Code setup.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: inherit
 ---

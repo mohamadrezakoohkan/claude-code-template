@@ -66,7 +66,7 @@ Planned: these do not work until the first code exists. Remove this line when th
 
 - `.claude/settings.json` – shared permissions, hooks, env. Personal overrides go in `.claude/settings.local.json` (git-ignored).
 - `.claude/rules/` – topic rules, imported below.
-- `.claude/commands/` – slash commands (`/review-changes`, `/plan-feature`, `/harness-engineer`).
+- `.claude/commands/` – slash commands (`/first-principles-review`).
 - `.claude/skills/` – skills Claude loads when relevant.
 - `.claude/agents/` – subagents (`software-engineer`, `qa-engineer`, `code-reviewer`, `test-runner`, `harness-engineer`).
 - `.claude/hooks/` – scripts called by hooks in `settings.json`.
