@@ -68,7 +68,7 @@ Planned: these do not work until the first code exists. Remove this line when th
 - `.claude/rules/` – topic rules, imported below.
 - `.claude/commands/` – slash commands (`/review-changes`, `/plan-feature`, `/harness-engineer`).
 - `.claude/skills/` – skills Claude loads when relevant.
-- `.claude/agents/` – subagents (`code-reviewer`, `test-runner`, `harness-engineer`).
+- `.claude/agents/` – subagents (`software-engineer`, `qa-engineer`, `code-reviewer`, `test-runner`, `harness-engineer`).
 - `.claude/hooks/` – scripts called by hooks in `settings.json`.
 - `.claude/output-styles/` – custom output styles.
 - `.mcp.json` – project MCP servers (none yet).
