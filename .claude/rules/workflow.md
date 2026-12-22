@@ -5,6 +5,7 @@
 - **Commit and push after a whole task:** when a task is complete and its checks pass, commit it and push to `online-shop`. Do not commit or push unfinished work unless asked.
 - **Done means tested:** a change to the purchase flow is finished only when the full purchase tests pass.
 - **UI changes go through QA:** a change in `interface/` is finished only when `qa-engineer` has checked it in the browser.
+- **Keep `interface/DESIGN.md` up to date:** a change to the look, words, components or views of `interface/` updates it in the same commit, document first. The page and the document never disagree; if they do, fix it before the work is done.
 - **Rules go where they work best:** when asked to add or change a rule, compare the places it could live first. If the best one is not the place the user named, say so and why before editing.
 
 ## Base branch
