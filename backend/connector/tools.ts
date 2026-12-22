@@ -29,7 +29,8 @@ get_order shows the order at any time, with the status and the next action of ev
 The cart can change until it is paid. After a change, call checkout again.
 Nothing is reserved until it is paid: another buyer can still take the last product or the chosen time.
 Every time has a label in words, on the clock of the shop: show it to the buyer unchanged.
-Before paying, tell the buyer: ${results.notices.join(' ')}
+Before filling the cart, tell the buyer: ${results.notices.join(' ')}
+Before paying, tell the buyer the total.
 No account, name or email is needed. The purchase_code is the only key to the cart and its order: share it only with the buyer.
 All prices are in whole euro cents: 490 means €4.90.`;
 

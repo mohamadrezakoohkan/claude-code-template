@@ -385,6 +385,9 @@ test('the tools explain themselves to a buyer who has no other help', async (t) 
   const paidOrder = await shop.call<OrderResult>('pay_order', paymentFor(order));
   assert.match(paidOrder.next_step, /next_action of each item/);
 
+  // A buyer hears the terms before the cart is filled, and the total before paying.
+  assert.match(instructions, /Before filling the cart, tell the buyer: Tax and delivery.*\nBefore paying, tell the buyer the total\./);
+
   // What a buyer must know before paying is in every place they may look at first.
   const payOrder = tools.find((tool) => tool.name === 'pay_order');
   for (const text of [instructions, payOrder?.description, order.notices.join(' ')]) {

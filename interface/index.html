@@ -2,12 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Mending shop</title>
-<meta name="claude:search" content="The page of the online shop, a small shop about mending. Here a buyer finds an e-book, sewing and repaired things and booked lessons or repairs, puts any mix in a cart, pays a simulated payment, and receives everything in the page. It is light and quiet, with indigo drawings of the products. Also known as: online shop, mending shop, shop page.">
+<title>Online Shop</title>
+<meta name="claude:search" content="The page of the online shop. Here a buyer finds physical products, digital products and services, puts any mix in a cart, pays a simulated payment, and receives everything in the page. It also opens an earlier purchase with its code, and says how to shop with an AI agent. It is light and quiet, and starts with four doors, one for each type of product and one for everything. Also known as: online shop, shop page.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!--
   This page holds no shop rules. It shows what the shop answers, and calls the tools of the shop for everything
-  else. Prices, totals, stock, times, refusals and notices all come from backend/connector/.
+  else. Prices, totals, stock, times, refusals and notices all come from backend/connector/. One exception: the terms
+  on the landing page are written here, because it has to work before the shop answers.
   How it looks and behaves is described in DESIGN.md, beside this file.
 -->
 <style>
@@ -32,6 +33,12 @@
     --done-surface: light-dark(#E9F1DC, #1B4614);
     --done-text: light-dark(#265B19, #7AB948);
 
+    --door-physical: light-dark(#E1E7F4, #26304A);
+    --door-digital: light-dark(#F5EAD0, #453A1E);
+    --door-service: light-dark(#E0EBDD, #2A3B28);
+    --door-everything: light-dark(#EDEBE3, #3A3936);
+
+    --statement: 400 36px/1.1 system-ui, sans-serif;
     --title: 600 28px/1.1 system-ui, sans-serif;
     --heading: 600 20px/1.25 system-ui, sans-serif;
     --body: 400 16px/1.4 system-ui, sans-serif;
@@ -58,7 +65,7 @@
 
   * { box-sizing: border-box; min-width: 0; }
   html { scroll-padding-block: var(--space-16) 96px; } /* the cart bar never covers what has the focus */
-  body { margin: 0; background: var(--page); color: var(--text); font: var(--body); }
+  body { display: flex; flex-direction: column; min-height: 100vh; margin: 0; background: var(--page); color: var(--text); font: var(--body); }
   h1, h2, h3, p, ul, ol, fieldset, legend { margin: 0; padding: 0; }
   ul { list-style: none; }
   fieldset { border: 0; }
@@ -74,7 +81,7 @@
   [tabindex='-1']:focus { outline: none; } /* only read aloud, never pressed */
 
   .for-screen-readers { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .width { max-width: calc(var(--width) + 2 * var(--space-16)); margin: 0 auto; padding-inline: var(--space-16); }
+  .width { width: 100%; max-width: calc(var(--width) + 2 * var(--space-16)); margin: 0 auto; padding-inline: var(--space-16); }
   .quiet { color: var(--quiet-text); }
   .caption { font: var(--caption); color: var(--quiet-text); }
   .figures { font-variant-numeric: tabular-nums; }
@@ -100,6 +107,8 @@
   /* Only a wait that takes a while is worth showing on the buttons that cannot be pressed. */
   button[aria-disabled]:not([aria-busy]) { opacity: 0.5; cursor: default; transition: opacity 0s 300ms; }
   button[aria-busy] { cursor: progress; }
+
+  button.shop-name { color: var(--text); text-decoration: none; }
 
   /* Choices and fields */
   .field { display: grid; gap: var(--space-4); }
@@ -157,6 +166,36 @@
     border: 1px solid var(--border); border-radius: var(--card-corner);
   }
 
+  /* The landing page. A door has its picture beside its words on a phone, and above them on a wider screen. */
+  .landing { display: grid; gap: var(--space-40); padding-top: var(--space-24); }
+  h1.statement { max-width: 920px; font: var(--statement); letter-spacing: -0.02em; }
+  .doors { display: grid; gap: var(--space-16); }
+  .doors > li, .small-doors > li { display: grid; max-width: none; }
+  .door, .small-door { display: grid; align-items: center; text-align: left; }
+  .door::after, .small-door::after { display: none; } /* a door is never busy */
+  .door { grid-template-columns: 104px 1fr auto; padding: 0; overflow: hidden; border-color: var(--border); border-radius: var(--card-corner); }
+  .door-picture { display: grid; place-items: center; align-self: stretch; }
+  .door-icon { width: 60px; height: 60px; fill: none; stroke: var(--indigo); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .door-icon-surface { fill: var(--surface); }
+  .door-text { display: grid; gap: var(--space-4); }
+  .door > .door-text { padding: var(--space-16); }
+  .door-name { font: var(--heading); }
+  .door-line { color: var(--quiet-text); font: var(--body); }
+  .door .icon, .small-door .icon { color: var(--indigo); }
+  .door > .icon { margin: 0 var(--space-16) 0 0; }
+  .small-doors { display: grid; column-gap: var(--space-24); border-top: 1px solid var(--border); }
+  .small-doors > li { border-bottom: 1px solid var(--border); }
+  .small-door { grid-template-columns: auto 1fr auto; gap: var(--space-16); padding: var(--space-8) 0; border: 0; background: none; }
+  .small-door .door-icon { width: 36px; height: 36px; stroke-width: 6; }
+  .small-door .door-text { gap: 0; }
+  .small-door .door-name { font: var(--emphasized); }
+  .small-door .door-line { font: var(--caption); }
+  #terms-bar { padding: var(--space-8) var(--space-16); background: var(--main-action); color: var(--main-action-text); text-align: center; }
+  #terms-bar p { max-width: none; font: var(--caption); }
+  #terms-bar span { display: inline-block; } /* where the two do not fit in one line, the second one starts a new line */
+  #terms-footer { background: var(--soft-surface); border-top: 1px solid var(--border); }
+  #terms-footer .width { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-24); padding-block: var(--space-24); }
+
   /* Feedback */
   .message { display: flex; gap: var(--space-8); width: 100%; padding: var(--space-8) var(--space-16); border-radius: var(--control-corner); }
   .message > span { overflow-wrap: anywhere; }
@@ -167,11 +206,11 @@
 
   /* The page */
   header { background: var(--surface); border-bottom: 1px solid var(--border); }
-  header .width { display: flex; justify-content: space-between; align-items: center; gap: var(--space-16); min-height: 56px; }
+  header .width { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; column-gap: var(--space-16); min-height: 56px; }
   header p { font: var(--emphasized); }
   nav { display: flex; gap: var(--space-24); }
   nav button[aria-current] { color: var(--text); text-decoration: none; }
-  main { padding-block: var(--space-24) var(--space-40); }
+  main { flex: 1; padding-block: var(--space-24) var(--space-40); }
   main > * + * { margin-top: var(--space-24); }
   .narrow { max-width: 640px; }
   .with-summary { display: grid; gap: var(--space-24); align-items: start; }
@@ -179,12 +218,22 @@
   #cart-bar .width { display: flex; justify-content: space-between; align-items: center; gap: var(--space-16); padding-block: var(--space-8); }
 
   @media (min-width: 720px) {
+    :root { --statement: 400 44px/1.1 system-ui, sans-serif; }
+    .landing { padding-top: var(--space-40); }
+    .doors { grid-template-columns: repeat(2, 1fr); gap: var(--space-24); }
+    .door { grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; align-items: start; }
+    .door-picture { grid-column: 1 / -1; padding: var(--space-24); }
+    .door-picture .door-icon { width: 88px; height: 88px; }
+    .door > .door-text { padding: var(--space-24) var(--space-8) var(--space-24) var(--space-24); }
+    .door > .icon { margin: 26px var(--space-24) 0 0; } /* level with the name */
+    .small-doors { grid-template-columns: repeat(2, 1fr); }
     .products { grid-template-columns: repeat(2, 1fr); }
     .with-summary { grid-template-columns: 3fr 2fr; }
     .day { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-24); }
   }
   @media (min-width: 1000px) {
     .products { grid-template-columns: repeat(3, 1fr); }
+    .doors { grid-template-columns: repeat(4, 1fr); }
   }
   @media (max-width: 719px) {
     .card, .product-text { padding: var(--space-16); }
@@ -296,18 +345,40 @@
       <path class="indigo" d="M74 18h92v22H74z M74 160h92v22H74z"/><path class="white edged" d="M86 40h68v120H86z"/>
       <path class="indigo-line" d="M88 60h64 M88 80h64 M88 100h64 M88 120h64 M88 140h64"/>
     </symbol>
+
+    <!-- The icons of the doors on the landing page. -->
+    <symbol id="icon-physical" viewBox="0 0 120 120">
+      <path class="door-icon-surface" d="M60 20l44 20v46L60 108 16 86V40z"/><path d="M16 40l44 22 44-22 M60 62v46 M38 30l44 21v16"/>
+    </symbol>
+    <symbol id="icon-digital" viewBox="0 0 120 120">
+      <path class="door-icon-surface" d="M28 12h44l22 22v74H28z"/><path d="M72 12v22h22 M61 46v34 M47 67l14 14 14-14 M44 93h34"/>
+    </symbol>
+    <symbol id="icon-service" viewBox="0 0 120 120">
+      <rect class="door-icon-surface" x="16" y="24" width="88" height="80" rx="8"/><path d="M16 48h88 M38 14v20 M82 14v20 M42 76l13 13 24-26"/>
+    </symbol>
+    <symbol id="icon-everything" viewBox="0 0 120 120">
+      <path d="M20 20h34v34H20z M66 20h34v34H66z M20 66h34v34H20z M66 66h34v34H66z"/>
+    </symbol>
+    <symbol id="icon-earlier" viewBox="0 0 120 120">
+      <circle cx="60" cy="60" r="42"/><path d="M60 34v28l18 12"/>
+    </symbol>
+    <symbol id="icon-agent" viewBox="0 0 120 120">
+      <path class="door-icon-surface" d="M20 24h80v56H64L44 100V80H20z"/><path d="M46 46v12 M74 46v12"/>
+    </symbol>
   </defs>
 </svg>
 
 <header>
+  <div id="terms-bar" hidden></div>
   <div class="width">
-    <p>Mending shop</p>
+    <div id="shop-name"></div>
     <nav id="navigation" aria-label="Shop"></nav>
   </div>
 </header>
 <section id="code-panel" class="width" aria-label="Your purchase code" hidden></section>
 <main id="main" class="width"></main>
 <section id="cart-bar" aria-label="Your cart" hidden></section>
+<footer id="terms-footer" hidden></footer>
 <div id="announcements" class="for-screen-readers" aria-live="polite"></div>
 
 <script>
@@ -318,10 +389,13 @@ const server = 'host:online-shop';
 
 /** Everything the page knows. Only the shop decides what is in products, times and the purchase. */
 const state = {
-  view: 'waiting', // or products, times, cart, payment, receive
+  view: 'waiting', // or landing, products, earlier, agent, times, cart, payment, receive
   purchase: emptyPurchase(),
   previousCode: null, // of the purchase that was open before this one, so that it is not lost by accident
-  products: [],
+  products: null, // until the shop has given them
+  productReads: 0, // how often the page has asked for the products
+  productsFromRead: 0, // which of those reads gave the products above
+  productType: 'everything', // or physical, digital, service: the door whose products are shown
   times: null,
   viewBeforeTimes: null,
   typed: {}, // what the buyer typed in each field, until the shop has it
@@ -329,7 +403,9 @@ const state = {
   copiedButton: null,
   message: null, // { place, text, kind }: shown next to what caused it. The kind is problem or attention
   problem: null, // why the shop cannot be reached
-  isSlow: false,
+  problemCameByItself: false, // true when no button was waiting for the answer
+  workByItself: null, // the newest work without a button, until a button gets an answer of the shop
+  slowWork: new Set(), // the work without a button that has been waiting for 10 seconds or more
   focusNext: [], // where the focus goes when the button that has it disappears: the first of these ids that exists
 };
 
@@ -354,6 +430,9 @@ let mcp = null; // what calls the shop, once the Claude app has given it
 // ---------------------------------------------------------------- Calling the shop
 
 async function call(tool, input) {
+  // null when this place cannot give it. Asking again is free.
+  mcp ??= (await window.claude?.use('mcp')) ?? null;
+  if (!mcp) throw { code: 'no_capability' };
   // Never from the cache of the Claude app: stock, times and orders must be as they are now.
   const result = await mcp.callTool(server, tool, input, { cache: false });
   return result.payload;
@@ -457,9 +536,34 @@ async function run(buttonId, work, place = buttonId) {
     state.message = null;
   }
   if (note) say(note.place, note.text, 'attention');
+  // The shop answers, also when it refuses. So an older question that fails later says nothing new.
+  if (!failure || refusalIn(failure) !== undefined) state.workByItself = null;
   if (failure) await showFailure(failure, failure.place ?? place);
   else if (!state.problem?.isFinal) state.problem = null; // the shop answers, so it can be reached
   state.busyButton = null;
+  render();
+}
+
+/**
+ * Does work that no button waits for, so the buyer goes on meanwhile. That it fails is only shown when products are
+ * missing, and when nothing newer tells how the shop is: later work without a button, or a button that got an answer.
+ */
+async function runByItself(work) {
+  state.workByItself = work;
+  const slowTimer = setTimeout(() => {
+    state.slowWork.add(work);
+    render();
+  }, 10_000);
+  try {
+    await work();
+  } catch (error) {
+    if (error instanceof Error) console.error(error); // a mistake in this page
+    const isMissed = state.workByItself === work && (state.products === null || state.view === 'waiting');
+    if (isMissed || explain(error).isFinal) showProblem(error, true);
+    else console.warn('The products may be out of date:', error); // the next click shows what is wrong
+  }
+  clearTimeout(slowTimer);
+  state.slowWork.delete(work);
   render();
 }
 
@@ -482,19 +586,30 @@ async function showFailure(error, place) {
 }
 
 /** Says that the shop cannot be reached. What was already on screen stays, unless it belongs to someone else. */
-function showProblem(error) {
-  state.message = null;
-  state.problem = explain(error);
+function showProblem(error, cameByItself = false) {
+  Object.assign(state, { message: null, problem: explain(error), problemCameByItself: cameByItself });
   if (state.problem.isFinal) {
-    Object.assign(state, { view: 'waiting', purchase: emptyPurchase(), previousCode: null, times: null, typed: {} });
+    Object.assign(state, { view: 'waiting', purchase: emptyPurchase(), previousCode: null, times: null, typed: {}, workByItself: null });
     saveCodes();
   }
   announce(`${state.problem.title}. ${state.problem.text}`);
 }
 
-/** Reads what is on screen again. When the purchase does not fit there any more, it shows where it does. */
+/** Reads the products as they are now. When reads overlap, an older answer never replaces a newer one. */
+async function readProducts() {
+  state.productReads += 1;
+  const thisRead = state.productReads;
+  const { products } = await read('find_products');
+  if (thisRead > state.productsFromRead) Object.assign(state, { products, productsFromRead: thisRead });
+}
+
+/**
+ * Reads the products, the purchase and any times on screen again. When the purchase does not fit in this view any
+ * more, it shows the view where it does.
+ */
 async function readAgain() {
   const { purchase } = state;
+  const { code } = purchase; // now: a buyer on the landing page may make a cart while the products are on their way
   if (state.view === 'times') {
     try {
       state.times = await read('find_times', { product_id: state.times.product_id });
@@ -503,11 +618,11 @@ async function readAgain() {
       state.view = 'products'; // the shop does not offer this service any more
     }
   }
-  if (state.view === 'waiting' || state.view === 'products') state.products = (await read('find_products')).products;
-  if (purchase.code) takePurchase(purchase, await readPurchase(purchase.code));
+  await readProducts();
+  if (code) takePurchase(purchase, await readPurchase(code));
+  if (!state.problem?.isFinal) state.problem = null; // the shop answers, so it can be reached
   if (state.purchase !== purchase) return;
-  state.problem = null;
-  if (!fits(state.view)) state.view = landingView();
+  if (!fits(state.view)) state.view = viewToContinue();
 }
 
 // ---------------------------------------------------------------- The purchase
@@ -556,20 +671,19 @@ function takeCart(purchase, cart) {
 
 /** Whether the purchase, as it is now, can be shown in this view. */
 function fits(view) {
-  const { cart, order } = state.purchase;
+  const { order } = state.purchase;
   if (order?.status === 'paid') return view === 'receive';
   if (view === 'payment') return order !== null && !order.cart_has_changed;
-  if (view === 'cart') return cart !== null;
   if (view === 'times') return state.times !== null;
-  return view === 'products';
+  return ['landing', 'products', 'earlier', 'agent', 'cart'].includes(view);
 }
 
-/** Where a buyer who comes back continues. */
-function landingView() {
+/** Where a buyer who comes back continues. Without a purchase in progress, that is the landing page. */
+function viewToContinue() {
   const { cart, order } = state.purchase;
   if (fits('receive')) return 'receive';
   if (fits('payment')) return 'payment';
-  return cart?.items.length > 0 || order ? 'cart' : 'products';
+  return cart?.items.length > 0 || order ? 'cart' : 'landing';
 }
 
 /** The code to show and to keep. */
@@ -710,7 +824,7 @@ async function tryDeclinedPayment() {
   const { purchase } = state;
   takeOrder(purchase, await change('pay_order', { purchase_code: purchase.code, checkout_number: purchase.order.checkout_number, simulate_decline: true }));
   // Not declined: the order was already paid somewhere else.
-  state.view = landingView();
+  state.view = viewToContinue();
 }
 
 async function readFile(productId) {
@@ -739,13 +853,13 @@ async function openPurchase(code) {
   if (codeOf(state.purchase) !== code) state.previousCode = codeOf(state.purchase) ?? state.previousCode;
   Object.assign(state, { purchase, typed: {} });
   saveCodes();
-  state.view = landingView();
+  state.view = viewToContinue();
 }
 
 function startNewPurchase() {
   Object.assign(state, { purchase: emptyPurchase(), previousCode: codeOf(state.purchase) });
   saveCodes();
-  goToProducts();
+  goTo('landing');
 }
 
 // ---------------------------------------------------------------- The parcel on its way
@@ -798,41 +912,40 @@ function announceParcel() {
 // ---------------------------------------------------------------- Opening the page
 
 async function start(saved) {
-  const { code = null, previousCode = null, view = null } = { ...recallCodes(), ...saved };
+  const { code = null, previousCode = null, view = null, productType = 'everything' } = { ...recallCodes(), ...saved };
   Object.assign(state.purchase, { code, isStarted: code !== null });
-  state.previousCode = previousCode;
+  Object.assign(state, { previousCode, productType });
+  // Only a purchase has to be read first. Without one, the buyer starts at once, while the products are on their way.
+  if (code === null) state.view = fits(view) ? view : 'landing';
   render();
-  const slowTimer = setTimeout(() => {
-    state.isSlow = true;
-    announce('Opening the shop takes longer than usual.');
-    render();
-  }, 10_000);
-  try {
+  await runByItself(async () => {
     const note = await openShop();
     if (note) say(note.place, note.text, 'attention');
-    if (view !== null && fits(view)) state.view = view;
-  } catch (error) {
-    if (error instanceof Error) console.error(error);
-    showProblem(error);
-  }
-  clearTimeout(slowTimer);
-  render();
+    else if (code !== null && fits(view)) state.view = view;
+  });
+}
+
+/** Whether the buyer looks at grey shapes, because the shop has not answered yet. */
+function isLoading() {
+  return state.problem === null && (state.view === 'waiting' || (state.view === 'products' && state.products === null));
+}
+
+/** Whether to say that the grey shapes stay longer than usual. */
+function isSlow() {
+  return isLoading() && state.slowWork.size > 0;
 }
 
 /** Reads everything, and shows the view where the purchase continues. Returns a note when it had to be closed. */
 async function openShop() {
-  // null when this place cannot give it. Asking again is free.
-  mcp ??= (await window.claude?.use('mcp')) ?? null;
-  if (!mcp) throw { code: 'no_capability' };
   try {
     await readAgain();
   } catch (error) {
     // A refusal here means that neither a cart nor an order has the remembered code. After a fault it stays.
     if (refusalIn(error) === undefined) throw error;
     state.typed['earlier-code'] = state.purchase.code;
-    Object.assign(state, { purchase: emptyPurchase(), view: 'products', problem: null });
+    Object.assign(state, { purchase: emptyPurchase(), view: 'earlier', problem: null });
     saveCodes();
-    return { place: 'title', text: `The purchase that was open here cannot be opened again. ${refusalIn(error)} The code is in the field below the products.` };
+    return { place: 'title', text: `The purchase that was open here cannot be opened again. ${refusalIn(error)} The code is in the field below.` };
   }
 }
 
@@ -841,17 +954,14 @@ function goTo(view) {
   render();
 }
 
-/** Shows the products at once, and then again as they are now. */
-async function goToProducts() {
+/** Shows the products behind a door at once, and then again as they are now. */
+async function goToProducts(productType = 'everything') {
+  state.productType = productType;
   goTo('products');
-  try {
-    state.products = (await read('find_products')).products;
-    render();
-  } catch (error) {
-    if (!explain(error).isFinal) return console.warn('The products may be out of date:', error); // the next click shows what is wrong
-    showProblem(error);
-    render();
-  }
+  await runByItself(async () => {
+    await readProducts();
+    if (!state.problem?.isFinal) state.problem = null; // the shop answers, so it can be reached
+  });
 }
 
 // ---------------------------------------------------------------- Words
@@ -872,6 +982,14 @@ const typeNames = { digital: 'Digital product', physical: 'Physical product', se
 function typeInWords(type) {
   return typeNames[type] ?? inWords(type);
 }
+
+/** The ways in from the landing page: every type of product, and all of them together. */
+const doors = {
+  physical: { name: 'Physical products', line: 'Collect them at a pickup point' },
+  digital: { name: 'Digital products', line: 'Receive them right after paying' },
+  service: { name: 'Services', line: 'Book a time that suits you' },
+  everything: { name: 'Everything', line: 'All products and services together' },
+};
 
 const statuses = {
   ready_to_download: { words: 'Ready', kind: 'done' },
@@ -930,6 +1048,7 @@ function drawing(product) {
 const iconPaths = {
   notice: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 7.5v5.5 M12 16.5v.01',
   chosen: 'M5 12.5l4.5 4.5L19 7.5',
+  onward: 'M4 12h16 M13.5 5.5L20 12l-6.5 6.5',
 };
 
 function icon(name) {
@@ -977,6 +1096,25 @@ function button(id, text, onpress, { look, busyText = text, about, ...attributes
     mark,
     shownText,
   );
+}
+
+/** A way in from the landing page. The whole door is one button. */
+function door(id, look, { name, line }, picture, onpress) {
+  return element(
+    'li',
+    null,
+    element(
+      'button',
+      { type: 'button', id: `door-${id}`, class: look, onclick: () => press(onpress), 'aria-disabled': state.busyButton ? 'true' : null },
+      picture,
+      element('span', { class: 'door-text' }, element('span', { class: 'door-name' }, name), element('span', { class: 'door-line' }, line)),
+      icon('onward'),
+    ),
+  );
+}
+
+function doorIcon(name) {
+  return svgElement('svg', { class: 'door-icon', 'aria-hidden': 'true' }, svgElement('use', { href: `#icon-${name}` }));
 }
 
 function form(id, onsubmit, attributes, ...children) {
@@ -1115,7 +1253,35 @@ function totalRow(label, cents) {
 
 // ---------------------------------------------------------------- The views
 
+function landingView() {
+  const productDoor = ([type, words]) =>
+    door(type, 'door', words, element('span', { class: 'door-picture', style: `background: var(--door-${type})` }, doorIcon(type)), () => goToProducts(type));
+  return element(
+    'div',
+    { id: 'view-landing', class: 'landing' },
+    element(
+      'h1',
+      { id: 'view-title', class: 'statement', tabindex: '-1' },
+      element('strong', null, 'One shop for products, downloads and services.'),
+      ' ',
+      element('span', { class: 'quiet' }, 'One cart, one payment.'),
+    ),
+    element('ul', { class: 'doors' }, Object.entries(doors).map(productDoor)),
+    element(
+      'ul',
+      { class: 'small-doors' },
+      door('earlier', 'small-door', { name: 'Open an earlier purchase', line: 'With your purchase code' }, doorIcon('earlier'), () => goTo('earlier')),
+      door('agent', 'small-door', { name: 'Shop with an AI agent', line: 'See how to connect one' }, doorIcon('agent'), () => goTo('agent')),
+    ),
+  );
+}
+
 function waitingView() {
+  return element('div', { id: 'view-waiting', class: 'apart' }, viewTitle('Opening the shop'), greyShapes());
+}
+
+/** Stands where the products will be, until the shop answers. */
+function greyShapes() {
   const greyCard = () =>
     element(
       'div',
@@ -1123,11 +1289,8 @@ function waitingView() {
       element('div', { class: 'grey-shape', style: 'height: 200px' }),
       element('div', { class: 'product-text' }, element('div', { class: 'grey-shape line' }), element('div', { class: 'grey-shape', style: 'height: 88px' }), element('div', { class: 'grey-shape', style: 'height: 44px' })),
     );
-  return element(
-    'div',
-    { id: 'view-waiting', class: 'apart' },
-    viewTitle('Opening the shop'),
-    state.isSlow &&
+  return [
+    isSlow() &&
       element(
         'div',
         { class: 'message attention' },
@@ -1135,7 +1298,7 @@ function waitingView() {
         element('span', null, 'This takes longer than usual. The Claude app may be asking you to allow this page to use the shop: look for that question. The page keeps waiting.'),
       ),
     element('div', { class: 'products', 'aria-hidden': 'true' }, greyCard(), greyCard(), greyCard()),
-  );
+  ];
 }
 
 function problemCard() {
@@ -1164,12 +1327,22 @@ function problemCard() {
 }
 
 function productsView() {
+  const { products, productType } = state;
+  const showsEverything = productType === 'everything';
+  const shownProducts = products?.filter(({ type }) => showsEverything || type === productType);
   return element(
     'div',
     { id: 'view-products', class: 'apart' },
-    element('div', { class: 'together' }, viewTitle('Products'), element('p', { class: 'quiet' }, 'Choose anything, in any mix. Payment is simulated: no card and no real money.')),
-    element('ul', { class: 'products', id: 'products' }, state.products.map(productCard)),
-    openPurchaseForm(),
+    element(
+      'div',
+      { class: 'together' },
+      viewTitle(showsEverything ? 'Products' : doors[productType].name),
+      element('p', { class: 'quiet' }, 'Choose anything, in any mix. Payment is simulated: no card and no real money.'),
+      !showsEverything && button('see-everything', 'See everything', goToProducts, { look: 'quiet-button' }),
+    ),
+    isLoading() && greyShapes(),
+    shownProducts?.length === 0 && element('p', null, 'There is nothing here at the moment.'),
+    shownProducts?.length > 0 && element('ul', { class: 'products', id: 'products' }, shownProducts.map(productCard)),
   );
 }
 
@@ -1217,19 +1390,54 @@ function productActions(product) {
   ];
 }
 
-function openPurchaseForm() {
-  return form(
-    'open-purchase',
-    pressOpenPurchase,
-    { class: 'card narrow apart' },
+function earlierView() {
+  return element(
+    'div',
+    { id: 'view-earlier', class: 'apart' },
     element(
       'div',
       { class: 'together' },
-      element('h2', null, 'Open an earlier purchase'),
+      viewTitle('Open an earlier purchase'),
       element('p', null, 'With its purchase code you see your cart or order again, and receive what you bought.'),
       codeOf(state.purchase) && element('p', null, 'The purchase that is open now then closes. Save its code first: it is at the top of this page.'),
     ),
-    field('earlier-code', 'Purchase code', null, state.previousCode ?? '', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' }, button('open', 'Open', null, { about: 'earlier purchase', busyText: 'Opening…' })),
+    form(
+      'open-purchase',
+      pressOpenPurchase,
+      { class: 'card narrow' },
+      field('earlier-code', 'Purchase code', null, state.previousCode ?? '', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' }, button('open', 'Open', null, { look: 'main', about: 'earlier purchase', busyText: 'Opening…' })),
+    ),
+  );
+}
+
+function agentView() {
+  const part = (title, ...content) => element('section', { class: 'together' }, element('h2', null, title), content);
+  return element(
+    'div',
+    { id: 'view-agent', class: 'apart' },
+    element(
+      'div',
+      { class: 'together' },
+      viewTitle('Shop with an AI agent'),
+      element('p', null, 'An AI agent buys in this same shop, from finding to receiving. It gets the same products, prices and terms as you.'),
+    ),
+    part(
+      'In the Claude app',
+      element('p', null, 'Ask Claude in a new chat, for example:'),
+      element('p', null, element('strong', null, '“Show me what the online shop sells”')),
+      element('p', { class: 'quiet' }, 'The Claude app needs the shop as a local server with the name online-shop.'),
+    ),
+    part(
+      'With another agent',
+      element('p', null, 'Connect the agent to the MCP address of the shop:'),
+      element('code', null, 'http://127.0.0.1:4870/mcp'), // the port is set in backend/start.ts
+      element('p', { class: 'quiet' }, 'This works on the computer of the owner of the shop, while ', element('code', null, 'npm run dev'), ' runs there. The shop that the Claude app starts does not open this address.'),
+    ),
+    part(
+      'Go on with the same cart',
+      element('p', null, 'Give an agent your purchase code, and it can go on with your cart or your order.'),
+      element('p', null, 'The code is the only key to both. Share it only with an agent you trust.'),
+    ),
   );
 }
 
@@ -1293,7 +1501,7 @@ function timeOption(time, heading, chosen) {
 
 function cartView() {
   const { cart, order } = state.purchase;
-  if (cart.items.length === 0) {
+  if (!(cart?.items.length > 0)) {
     return element(
       'div',
       { id: 'view-empty-cart', class: 'together' },
@@ -1497,14 +1705,17 @@ function parcelToCollect(items, parcel) {
 
 const views = {
   waiting: waitingView,
+  landing: landingView,
   products: productsView,
+  earlier: earlierView,
+  agent: agentView,
   times: timesView,
   cart: cartView,
   payment: paymentView,
   receive: receiveView,
 };
 
-let shown = { view: 'waiting', problem: null, message: null };
+let shown = { view: 'waiting', productType: 'everything', problem: null, message: null, isSlow: false };
 
 /** Draws the whole page from the state. */
 function render() {
@@ -1513,7 +1724,7 @@ function render() {
   messageIsPlaced = false;
 
   const main = element('main', null, state.problem && problemCard(), !(state.problem && state.view === 'waiting') && views[state.view]());
-  const bars = { navigation: navigation(), 'code-panel': codePanel(), 'cart-bar': cartBar() };
+  const bars = { 'terms-bar': termsBar(), 'shop-name': shopName(), navigation: navigation(), 'code-panel': codePanel(), 'cart-bar': cartBar(), 'terms-footer': termsFooter() };
   // What caused the message may be gone, for example after a payment. Then it stands below the title.
   if (state.message && !messageIsPlaced) main.querySelector('h1').after(messageAt(state.message.place));
 
@@ -1525,19 +1736,24 @@ function render() {
   moveFocus(focused);
   const hasNewMessage = state.message !== null && state.message !== shown.message;
   if (hasNewMessage) document.getElementById('message').scrollIntoView({ block: 'nearest' });
-  shown = { view: state.view, problem: state.problem, message: state.message };
+  const slowWords = 'Opening the shop takes longer than usual.';
+  if (isSlow() && !shown.isSlow) announce(slowWords);
+  // The page is not waiting any more. But what was announced since then stays.
+  if (!isSlow() && announced() === slowWords) announce('');
+  shown = { view: state.view, productType: state.productType, problem: state.problem, message: state.message, isSlow: isSlow() };
   // Every button has words, so with the same words the same buttons are in the same place. Only a new message may still
   // scroll the page, also when it says the same as the one before.
   if (hasNewMessage || document.body.textContent !== wordsBefore) lastChangedAt = Date.now();
 }
 
 /**
- * The focus goes to a new problem or to the title of a new view. Otherwise it stays. When what had it is gone, it
- * goes to what appeared instead.
+ * The focus goes to a new problem or to the title of a new view. Otherwise it stays, also in a field when the problem
+ * came by itself. When what had it is gone, it goes to what appeared instead.
  */
 function moveFocus(focused) {
-  const hasNewProblem = state.problem !== null && state.problem !== shown.problem;
-  const hasNewView = state.view !== shown.view && shown.view !== 'waiting';
+  const staysInField = state.problemCameByItself && focused.nodeName === 'INPUT' && focused.isConnected;
+  const hasNewProblem = state.problem !== null && state.problem !== shown.problem && !staysInField;
+  const hasNewView = (state.view !== shown.view || state.productType !== shown.productType) && shown.view !== 'waiting';
   const isGone = focused !== document.body && !focused.isConnected;
   if (!hasNewProblem && !hasNewView && !isGone) return;
   const wanted = hasNewProblem ? ['problem-title'] : [...(hasNewView ? [] : state.focusNext), 'view-title', 'problem-title'];
@@ -1592,10 +1808,33 @@ function updatePart(old, fresh) {
   updateChildren(old, fresh);
 }
 
+function termsBar() {
+  if (state.view !== 'landing') return null;
+  return element('p', null, element('span', null, 'Tax and delivery included ·'), ' ', element('span', null, 'No account needed'));
+}
+
+function termsFooter() {
+  if (state.view !== 'landing') return null;
+  return element('div', { class: 'width' }, element('p', { class: 'caption' }, 'Payment is simulated: no real money'), element('p', { class: 'caption' }, 'Orders cannot be cancelled'));
+}
+
+/** Whether the buyer can go to another view now: not before the purchase is read, and not after the payment. */
+function canMoveAround() {
+  return state.view !== 'waiting' && state.view !== 'receive';
+}
+
+function shopName() {
+  if (!canMoveAround()) return element('p', null, 'Online Shop');
+  return button('to-landing', 'Online Shop', () => goTo('landing'), { look: 'quiet-button shop-name', 'aria-current': state.view === 'landing' ? 'page' : null });
+}
+
 function navigation() {
-  if (!['products', 'times', 'cart', 'payment'].includes(state.view)) return null;
-  const link = (id, text, view, onpress) => button(id, text, onpress, { look: 'quiet-button', 'aria-current': state.view === view ? 'page' : null });
-  return [link('to-products', 'Products', 'products', goToProducts), state.purchase.isStarted && link('to-cart', 'Cart', 'cart', () => goTo('cart'))];
+  if (!canMoveAround()) return null;
+  const link = (id, text, isHere, onpress) => button(id, text, onpress, { look: 'quiet-button', 'aria-current': isHere ? 'page' : null });
+  return [
+    state.view !== 'landing' && link('to-products', 'Products', state.view === 'products' && state.productType === 'everything', goToProducts),
+    link('to-cart', 'Cart', state.view === 'cart', () => goTo('cart')),
+  ];
 }
 
 function codePanel() {
@@ -1635,7 +1874,12 @@ document.addEventListener('keydown', (event) => {
 });
 
 // A new version of this page reloads it. The buyer stays where they were.
-window.claude?.hot?.snapshot(() => ({ code: codeOf(state.purchase), previousCode: state.previousCode, view: state.view }));
+window.claude?.hot?.snapshot(() => ({
+  code: codeOf(state.purchase),
+  previousCode: state.previousCode,
+  view: state.view === 'times' ? state.viewBeforeTimes : state.view, // the times are not kept
+  productType: state.productType,
+}));
 if (window.claude?.hot?.ready) window.claude.hot.ready((saved) => start(saved ?? {}));
 else start(window.claude?.hot?.data ?? {});
 </script>

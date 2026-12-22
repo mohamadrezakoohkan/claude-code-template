@@ -84,8 +84,11 @@ class PageDocument {
 
 export type CallTool = (server: string, tool: string, input: unknown) => Promise<unknown>;
 
-/** Opens the page, as if the browser remembered these codes, and waits until it shows something. */
-export async function openPage(html: string, callTool: CallTool, remembered: Record<string, string | null> = {}) {
+/**
+ * Opens the page, as if the browser remembered these codes, and waits until it shows something. The Claude app gives
+ * "hot" to a page that it reloads, with what the page wanted to keep.
+ */
+export async function openPage(html: string, callTool: CallTool, remembered: Record<string, string | null> = {}, hot?: object) {
   const document = new PageDocument();
   const [shell, script] = html.split('<script>') as [string, string];
   for (const [, tag, id] of shell.matchAll(/<(\w+)[^>]* id="([^"]+)"/g)) {
@@ -115,7 +118,7 @@ export async function openPage(html: string, callTool: CallTool, remembered: Rec
   }
   let everySecond = () => {};
   const context = createContext({
-    window: { claude: { use: async () => ({ callTool }) } },
+    window: { claude: { use: async () => ({ callTool }), hot } },
     document,
     localStorage: { getItem: (key: string) => storage.get(key), setItem: (key: string, value: string) => storage.set(key, value) },
     Date: { now },
@@ -136,7 +139,7 @@ export async function openPage(html: string, callTool: CallTool, remembered: Rec
 
   /** Everything that can be read on the screen. */
   function text(): string {
-    return ['navigation', 'code-panel', 'main', 'cart-bar'].map(part).filter(({ hidden }) => !hidden).map(({ textContent }) => textContent).join('\n');
+    return ['terms-bar', 'shop-name', 'navigation', 'code-panel', 'main', 'cart-bar', 'terms-footer'].map(part).filter(({ hidden }) => !hidden).map(({ textContent }) => textContent).join('\n');
   }
 
   /** Presses a button at once, such as the second press of a double click. */
@@ -164,7 +167,7 @@ export async function openPage(html: string, callTool: CallTool, remembered: Rec
   async function settle(): Promise<void> {
     await sleep(0);
     const deadline = Date.now() + 5000;
-    while (runInContext(`state.busyButton !== null || (state.view === 'waiting' && state.problem === null)`, context)) {
+    while (runInContext('state.busyButton !== null || isLoading()', context)) {
       if (Date.now() > deadline) throw new Error(`The page keeps waiting:\n${text()}`);
       await sleep(5);
     }

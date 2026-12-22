@@ -36,8 +36,8 @@ The user asked for open questions to be answered this way while they are away. T
     - zone name: `Europe/Madrid`
     - label: "Monday 4 January 2027, 15:00-16:00, Madrid time (UTC+1)"
 
-## Notices before payment
-Tax and delivery are included; orders cannot be cancelled; a lost code cannot be recovered.
+## Notices
+Before the cart, and again before payment: tax and delivery are included; orders cannot be cancelled. As soon as there is a code, and again before payment: a lost code cannot be recovered.
 
 ## Order of work
 E-book, then physical, then services with mixed carts, then the page. One tested commit and push each. After services, give a fresh agent only the tool descriptions and ask it to buy each type.
