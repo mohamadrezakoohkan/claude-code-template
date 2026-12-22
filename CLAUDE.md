@@ -4,20 +4,63 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-<PROJECT_NAME>: one-line description. New project: there is no source code, build system or tests yet. Update this file as soon as they exist.
+Online Shop: a general-purpose online shop for humans and AI agents.
+
+> If something is not decided here, ask before assuming an answer.
+
+## Product definition
+
+- **Purpose:** Get the fundamentals of a general-purpose online shop right. It does not target one specific problem.
+- **Customers:** Humans and AI agents.
+- **What we sell:** Physical products, digital products, and services.
+- **Core flow:** Find → cart → checkout → pay → receive, the same for humans and agents. "Receive" means shipping for physical products, a download for digital products, and a booking for services. "Pay" is always simulated.
+- **Out of scope:** No marketplace with outside sellers, no subscriptions, no auctions. No real payments for now: no payment provider, no real cards, no real money.
+- **Success means:** A human or an agent can complete a purchase of every product type, from find to receive, without help.
+
+## Technology philosophy
+
+- **Principles:**
+  1. **One core for both:** humans and agents use the same API; the website is just one client of it.
+  2. **Simple first:** choose the simplest design that works; add complexity only when a real need appears.
+  3. **Boring tech:** prefer proven tools over new ones.
+  4. **Easy to analyze:** anyone, human or agent, can read the structure and understand it quickly.
+- **Trade-offs:**
+  1. **Clarity over cleverness:** longer, obvious code beats short, tricky code.
+  2. **Correctness over speed:** for money, stock, and orders, being right beats being fast.
+  3. **One app over many services:** keep one codebase and one deployment until that really hurts.
+  4. **Consistency over freedom:** solve the same kind of problem the same way everywhere.
+- **Avoid:**
+  1. **Microservices:** they contradict "one app over many services".
+  2. **Website-only features:** if the API can't do it, agents can't either.
+  3. **Building our own login security, or real payments later:** use proven providers; mistakes here are costly.
+  4. **Adding a dependency for something small:** each one is more to learn, update, and trust.
+
+## Stack and structure
+
+- **Interface:** A Claude artifact. It holds no business logic and calls the backend through a Claude connector (MCP).
+- **Backend:** One small server that owns products, stock, orders, and simulated payments. The artifact and agents use the same connector.
+- **Backend stack:** TypeScript, the official MCP TypeScript SDK, and PostgreSQL. Everything runs inside the project folder or a container.
+- **Folders:** Create each one when it gets its first code. `connector/` is the only way in from outside.
+
+```text
+interface/      the artifact page
+backend/
+  catalog/      find: products, prices, stock
+  cart/         cart
+  orders/       checkout and order status
+  payments/     pay: simulated, no real provider
+  delivery/     receive: shipping, download, booking
+  connector/    the MCP tools the artifact and agents call
+database/       table definitions and changes
+tests/          full purchases, from find to receive
+```
 
 ## Commands
 
-<!-- Fill in when the stack is chosen. Keep only commands that are real. -->
-- Build: `TODO`
-- Lint / format: `TODO`
-- All tests: `TODO`
-- One test: `TODO`
+Planned: these do not work until the first code exists. Remove this line when they do.
 
-## Architecture
-
-<!-- Describe the big picture: main modules, how data flows between them, and anything that needs several files to understand. -->
-TODO
+- **Run:** `npm run dev` starts the database container and the backend.
+- **Test:** `npm test` runs the full purchase tests.
 
 ## Claude Code setup in this repo
 
