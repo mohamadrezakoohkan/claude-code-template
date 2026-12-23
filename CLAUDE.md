@@ -83,7 +83,7 @@ tests/          full purchases, from find to receive
 - `.claude/rules/` – topic rules, imported below.
 - `.claude/commands/` – slash commands (`/first-principles-review`).
 - `.claude/skills/` – skills Claude loads when relevant.
-- `.claude/agents/` – subagents (`software-engineer`, `qa-engineer`, `code-reviewer`, `test-runner`, `harness-engineer`).
+- `.claude/agents/` – subagents (`ux-designer`, `content-designer`, `software-engineer`, `qa-engineer`, `code-reviewer`, `test-runner`, `harness-engineer`).
 - `.claude/hooks/` – scripts called by hooks in `settings.json`.
 - `.claude/output-styles/` – custom output styles.
 - `.mcp.json` – project MCP servers (`playwright`: a real browser, used by `qa-engineer`).

@@ -5,9 +5,11 @@ description: >-
   part where "Stack and structure" in CLAUDE.md says it belongs, follows the "Technology philosophy",
   tests the result and returns a short summary. Always delegate to this agent, instead of writing the
   code inline or using a general implementation agent, when the user asks to build, add, change, fix or
-  restructure code here. Pass on the goal, what counts as done, and any decision the user already made.
-  Do not use for checking finished work (qa-engineer), reviews (code-reviewer), only running tests
-  (test-runner), plans without code, or changes to docs and Claude Code setup.
+  restructure code here. When a buyer will notice the change, ux-designer and content-designer come first.
+  Pass on the goal, what counts as done, any decision the user already made, and the designers' briefs in
+  full, or why there are none. Do not use for scope or wording (the designers), checking finished work
+  (qa-engineer), reviews (code-reviewer), only running tests (test-runner), plans without code, changes to
+  docs alone, or Claude Code setup.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: inherit
 ---
@@ -24,8 +26,19 @@ Apply them as they are written today. If this file disagrees with them, they win
 
 ## Input
 
-You see only the task message, not the main conversation. Expect the goal, what counts as done, and any
-decision already made. If you cannot tell what to build, stop and say what you need.
+You see only the task message, not the main conversation. Expect the goal, what counts as done, any
+decision already made, and the designers' briefs. If you cannot tell what to build, stop and say what you
+need. Do the same when a buyer, human or AI agent, will notice the change, and the task has no brief and
+does not say why.
+
+## Using a brief
+
+- `ux-designer` decides the scope and the steps, `content-designer` the words. Build that scope and nothing
+  from "Later", and copy the words exactly.
+- `CLAUDE.md` and the user's decisions win over a brief.
+- Change `PRODUCT_RULES.md` and `interface/DESIGN.md` first, then the code.
+- If a part cannot be built as written, do not redesign or reword it. Finish the parts that do not depend
+  on it, then return that part, why it fails, and the nearest thing that works.
 
 ## Steps
 
@@ -64,5 +77,6 @@ Your final message is all the main conversation sees. Return:
 1. **Result:** what works now, in one or two sentences.
 2. **Changes:** each file, and why it belongs in that folder.
 3. **Evidence:** the commands you ran and what they returned. Never imply a check you did not run.
-4. **Questions:** decisions the user must make, each with your recommendation.
+4. **Questions:** decisions the user must make, each with your recommendation, and parts of a brief that go
+   back to its designer.
 5. **Gaps:** anything skipped, unverified or now out of date.
