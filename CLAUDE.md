@@ -43,7 +43,7 @@ Every buyer, human or AI agent, has these four questions in any shop. The landin
 - **Avoid:**
   1. **Microservices:** they contradict "one app over many services".
   2. **Website-only features:** if the API can't do it, agents can't either.
-  3. **Building our own login security, or real payments later:** use proven providers; mistakes here are costly.
+  3. **Building our own login security, or real payments later:** use proven providers; mistakes here are costly. Exception: an account is eight random words made by the shop, see "Account" in `PRODUCT_RULES.md`. As soon as buyers choose words, recover them by email or pay real money, use a proven provider.
   4. **Adding a dependency for something small:** each one is more to learn, update, and trust.
 
 ## Stack and structure
@@ -61,6 +61,7 @@ backend/
   orders/       checkout and order status
   payments/     pay: simulated, no real provider
   delivery/     receive: shipping, download, booking
+  accounts/     eight words that open every purchase
   connector/    the MCP tools the artifact and agents call
 database/       table definitions and changes
 tests/          full purchases, from find to receive
