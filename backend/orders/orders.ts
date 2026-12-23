@@ -12,6 +12,9 @@ export type Order = {
   /** Goes up with each checkout of the same cart. */
   checkout_number: number;
   status: 'awaiting_payment' | 'paid';
+  /** What track_order needs in place of the purchase code. null until the order is paid, like paid_at. */
+  payment_id: string | null;
+  paid_at: Date | null;
   /** True when the cart is no longer what was checked out. Then the order cannot be paid. */
   cart_has_changed: boolean;
   pickup_point_id: string | null;
@@ -86,18 +89,20 @@ type OrderRow = Item & {
   checkout_number: number;
   pickup_point_id: string | null;
   cart_has_changed: boolean;
-  is_paid: boolean;
+  payment_id: string | null;
+  paid_at: Date | null;
 };
 
 export async function getOrder(db: Pool | PoolClient, purchaseCode: string): Promise<Order> {
   // One query, so that the items and the checkout_number always belong to the same checkout.
   const rows = await db.query<OrderRow>(
     `SELECT orders.checkout_number, orders.pickup_point_id, orders.cart_version <> carts.version AS cart_has_changed,
-       EXISTS (SELECT 1 FROM payments WHERE payments.order_id = orders.id) AS is_paid,
+       payments.payment_id, payments.paid_at,
        order_items.product_id, order_items.product_name, products.type, order_items.quantity, order_items.price_euro_cents,
        order_items.service_start, services.place AS service_place
      FROM carts
      JOIN orders ON orders.cart_id = carts.id
+     LEFT JOIN payments ON payments.order_id = orders.id
      JOIN order_items ON order_items.order_id = orders.id
      JOIN products ON products.id = order_items.product_id
      LEFT JOIN services ON services.product_id = products.id
@@ -123,7 +128,9 @@ export async function getOrder(db: Pool | PoolClient, purchaseCode: string): Pro
   return {
     purchase_code: purchaseCode,
     checkout_number: order.checkout_number,
-    status: order.is_paid ? 'paid' : 'awaiting_payment',
+    status: order.payment_id ? 'paid' : 'awaiting_payment',
+    payment_id: order.payment_id,
+    paid_at: order.paid_at,
     cart_has_changed: order.cart_has_changed,
     pickup_point_id: order.pickup_point_id,
     items,

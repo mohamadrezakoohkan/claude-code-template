@@ -14,8 +14,10 @@ import {
   openTestShop,
   type OrderResult,
   paymentFor,
+  placeOrder,
   stockOf,
   type TimesResult,
+  type TrackingResult,
 } from './test-shop.ts';
 
 // The sample products of the older versions. Databases of that time still hold them.
@@ -179,6 +181,31 @@ test('parcels from before the database refused unpaid ones are kept, and the oth
 
   const unpaid = await shop.call<OrderResult>('get_order', { purchase_code: 'unpaid' });
   assert.equal((await shop.call<OrderResult>('pay_order', paymentFor(unpaid))).status, 'paid');
+});
+
+test('each payment from before payment IDs gets one of its own, which tracks its order', async (t) => {
+  const shop = await openTestShop(t, { prepareDatabase: useSecondVersion });
+  const track = async (purchase_code: string) => {
+    const { payment_id } = await shop.call<OrderResult>('get_order', { purchase_code });
+    return shop.call<TrackingResult>('track_order', { payment_id });
+  };
+  const collected = await track('collected');
+  const paid = await track('paid');
+  assert.notEqual(collected.payment_id, paid.payment_id);
+  assert.deepEqual([collected.items[0]!.status, paid.items[0]!.status], ['collected', 'ready_for_pickup']);
+  assert.equal(collected.paid_at_label, 'Tuesday 1 December 2026, 13:00:00, Madrid time (UTC+1)');
+  assert.equal((await shop.call<OrderResult>('get_order', { purchase_code: 'unpaid' })).payment_id, null);
+});
+
+test('a payment that an older version of the shop records after the upgrade gets a payment ID too', async (t) => {
+  const shop = await openTestShop(t);
+  const { purchase_code } = await placeOrder(shop, { [ebookId]: 1 });
+  // This is how the versions before payment IDs record a payment.
+  await shop.db.query('INSERT INTO payments (order_id, amount_euro_cents) SELECT id, 490 FROM orders');
+
+  const { payment_id } = await shop.call<OrderResult>('get_order', { purchase_code });
+  const { items } = await shop.call<TrackingResult>('track_order', { payment_id });
+  assert.deepEqual(items.map((item) => [item.product_id, item.status]), [[ebookId, 'ready_to_download']]);
 });
 
 test('a shop from before services keeps its data and also sells services, in old carts too', async (t) => {

@@ -283,6 +283,7 @@ test('every tool refuses a field it does not know, and names the fields it does 
     checkout: { purchase_code },
     pay_order: paymentFor(order),
     get_order: { purchase_code },
+    track_order: { payment_id: 'PAY-0000-0000-0000-0000' },
     get_file: { purchase_code, product_id: ebookId },
     collect_parcel: { purchase_code },
   };
@@ -310,6 +311,7 @@ test('a buyer who leaves out a field reads which one, and where to find its valu
     quantity: /quantity: [^:]*: how many of the product/,
     start: /start: [^:]*: The start of a free time from find_times/,
     checkout_number: /checkout_number: [^:]*: the checkout_number that checkout and get_order show/,
+    payment_id: /payment_id: [^:]*: The payment_id that pay_order and get_order show/,
   };
 
   const { tools } = await shop.client.listTools();
@@ -369,7 +371,7 @@ test('the tools explain themselves to a buyer who has no other help', async (t) 
   }
   assert.deepEqual(
     tools.filter((tool) => tool.annotations?.readOnlyHint).map((tool) => tool.name),
-    ['find_products', 'find_times', 'get_cart', 'get_order', 'get_file'],
+    ['find_products', 'find_times', 'get_cart', 'get_order', 'track_order', 'get_file'],
   );
 
   // Each result names the tool that comes next.
@@ -384,6 +386,13 @@ test('the tools explain themselves to a buyer who has no other help', async (t) 
   for (const item of order.items) assert.match(item.next_action, /pay_order/);
   const paidOrder = await shop.call<OrderResult>('pay_order', paymentFor(order));
   assert.match(paidOrder.next_step, /next_action of each item/);
+
+  // A buyer hears what a payment ID shows before anybody shares it, wherever an agent reads about it.
+  const getOrder = JSON.stringify(tools.find((tool) => tool.name === 'get_order'));
+  for (const text of [instructions, getOrder, paidOrder.next_step]) {
+    assert.match(text, /what was bought, how far it is, and where and when it is received/);
+    assert.match(text, /tell the buyer (this before it is shared|what it shows)/i);
+  }
 
   // A buyer hears the terms before the cart is filled, and the total before paying.
   assert.match(instructions, /Before filling the cart, tell the buyer: Tax and delivery.*\nBefore paying, tell the buyer the total\./);

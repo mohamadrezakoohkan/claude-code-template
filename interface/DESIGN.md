@@ -124,7 +124,7 @@ The whole drawing also has to be clear at 64 px, because the cart and the order 
   the page as the next step. The `next_action` of the shop is for AI agents: never show it. For a status that the page
   does not know, it shows only the name of the status, such as "Waiting for print".
 - Something that is broken is not a refusal: it is not two texts. Then the page says so in its own words.
-- Use the same word for the same thing everywhere: product, cart, order, parcel, purchase code.
+- Use the same word for the same thing everywhere: product, cart, order, parcel, purchase code, payment ID.
 
 ## Components
 
@@ -153,7 +153,7 @@ States of all three: normal, focus, busy, unavailable. While busy, a button keep
 
 | Component | What it is for | Rules |
 | --- | --- | --- |
-| **Field** | A quantity or a purchase code | The label is always visible above it. A problem appears right below it. Redrawing the page never replaces the field or changes what is being typed |
+| **Field** | A quantity, a purchase code or a payment ID | The label is always visible above it. A problem appears right below it. Redrawing the page never replaces the field or changes what is being typed |
 | **Option list** | One choice from a few, such as a pickup point | All options visible, never a drop-down menu. The whole row can be pressed. The chosen one has an indigo border and a mark |
 | **Time picker** | One free time of a service | Days as headings, times as options below or beside them. Shows the last day listed. As many times in a row as fit with a mark beside them. Pressing a time chooses it at once. The chosen time is repeated in full |
 
@@ -164,7 +164,7 @@ States of all three: normal, focus, busy, unavailable. While busy, a button keep
 | **Terms bar** | The two terms that cost the buyer something in other shops | Above the top bar, on the landing page only: "Tax and delivery included · No account needed". Main action colours, caption size. One line; where it does not fit, it breaks between the two terms, and inside a term only when enlarged text makes that one too wide |
 | **Top bar** | Moving around | The name of the shop, which leads to the landing page, then Products and Cart. On the landing page only the name and Cart: its doors lead to the products. After payment only the name, which leads nowhere: the order is all there is to do |
 | **Door** | A way in from the landing page | Picture on its own background, name, one line on how you receive it, and an arrow. The whole door is one link-like button. Beside the picture on a phone, below it from 720 px |
-| **Small door** | A way in that is not about products | A row with a small icon, name, one line and an arrow, between thin lines. Below the doors, two in a row from 720 px |
+| **Small door** | A way in that is not about products | A row with a small icon, name, one line and an arrow, between thin lines. Below the doors, three in a row from 1000 px |
 | **Terms footer** | The terms a buyer has to know before the cart | At the end of the landing page, on a soft surface: "Payment is simulated: no real money" and "Orders cannot be cancelled" |
 | **Cart bar** | The way on from the products | At the bottom of the products, from the first product on: the total and a secondary button. Never covers what has the focus |
 | **Card** | Groups one subject | Surface, border and 24 px inside, or 16 px on a phone. Never a card inside a card |
@@ -173,6 +173,7 @@ States of all three: normal, focus, busy, unavailable. While busy, a button keep
 | **Order summary** | The last look before the next step | The total in heading size, the notices, then the main button. A quantity that was typed but not saved is saved first, and the new total is shown before the checkout. When the shop refuses that quantity, the message stands below its field |
 | **Status** | How far an item is | A short word on a small coloured surface. Done: In your cart, Paid, Booked, Ready, Collected. Attention: On its way. Soft surface: Sold out, Finished |
 | **Purchase code** | The only key to a purchase | The full code, a Copy button and "Save this, it cannot be recovered". Visible from the first product until the end |
+| **Payment ID** | Following an order without its key | On the paid order, below the total: the full ID, "Follow this order with it, or share it. It shows what you bought, how far it is, and where and when you receive it. It cannot open or change anything." and a Copy button |
 
 ### Feedback
 
@@ -212,8 +213,14 @@ shop pillars in `CLAUDE.md`. From top to bottom:
    | Services | Book a time that suits you | The products of this type |
    | Everything | All products and services together | All products |
 
-4. **Two small doors:** "Open an earlier purchase", with your purchase code, and "Shop with an AI agent", see how to
-   connect one.
+4. **Three small doors:**
+
+   | Small door | Its line | Its icon |
+   | --- | --- | --- |
+   | Track an order | With your payment ID | A place on a map |
+   | Open an earlier purchase | With your purchase code | A clock |
+   | Shop with an AI agent | See how to connect one | A speech bubble |
+
 5. **Terms footer.**
 
 The landing page needs no answer from the shop, so it is there at once. When the shop cannot be reached, the No
@@ -223,6 +230,14 @@ connection card stands above it.
 
 - **Products of one type** have the name of their door as title, and a quiet button "See everything". "Products" in the
   top bar always shows everything.
+- **Track an order** is a view of its own: the field for the payment ID and the button Track. Below them, once found:
+  when the order was paid, with the payment ID as one small line below it, then the parcel with its status, when it is
+  ready and the pickup point, then each file and each service with its status. The status is what counts, so there are
+  no prices and nothing to press. A quantity is shown from two: "2 pieces". What still needs the key says so: "Open it
+  with the purchase code.", "Collect it with the purchase code." or "Go there at that time with the purchase code." A
+  collected parcel shows when it was collected. An older order goes away at once when another ID is asked for, and stays
+  when the same one is asked for again. A screen reader hears how far each part is. Tracking never touches the purchase
+  that is open, and the browser does not save the ID. The words fit anybody who looks: "Parcel", not "Your parcel".
 - **Open an earlier purchase** is a view of its own: the field for the code and the button Open.
 - **Shop with an AI agent** is a view of its own, with text only: what an agent can do here, how to ask Claude, and how
   another agent connects.

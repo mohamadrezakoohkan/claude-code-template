@@ -26,12 +26,13 @@ const instructions = `An online shop for digital products, physical products and
    - physical: collect_parcel collects all of them in one parcel, a little while after payment.
    - service: the buyer goes to the place at the chosen time and shows the purchase_code.
 get_order shows the order at any time, with the status and the next action of every item.
+A paid order also has a payment_id. track_order shows with it what was bought, how far it is, and where and when it is received. It cannot open or change anything.
 The cart can change until it is paid. After a change, call checkout again.
 Nothing is reserved until it is paid: another buyer can still take the last product or the chosen time.
 Every time has a label in words, on the clock of the shop: show it to the buyer unchanged.
 Before filling the cart, tell the buyer: ${results.notices.join(' ')}
 Before paying, tell the buyer the total.
-No account, name or email is needed. The purchase_code is the only key to the cart and its order: share it only with the buyer.
+No account, name or email is needed. The purchase_code is the only key to the cart and its order: share it only with the buyer. The payment_id can be shared, but first tell the buyer what it shows.
 All prices are in whole euro cents: 490 means €4.90.`;
 
 // PostgreSQL refuses text with a NUL character. No code or product_id contains the character that replaces it
@@ -45,6 +46,7 @@ const buyerText = (description: string) =>
 // When a field is missing, the SDK shows the buyer its name and then the error given here, which says where to
 // find the value. Without one, the buyer reads "expected string, received undefined".
 const purchaseCode = buyerText('The private code from create_cart');
+const paymentId = buyerText('The payment_id that pay_order and get_order show, such as PAY-7K3M-9QTX-2BHD-W5RN');
 const productId = buyerText('The product_id from find_products');
 const serviceStart = 'The start of a free time from find_times, unchanged, such as 2027-01-04T15:00:00+01:00';
 const pickupPointIds = pickupPoints.map((point) => point.pickup_point_id);
@@ -241,12 +243,26 @@ export function createShopTools(db: Pool, shopUrl: string | undefined, secondsUn
       title: 'See an order',
       description:
         'See what an order holds, whether it is paid, and the status and next action of every item. ' +
-        'After payment it also shows any download links, when the parcel is ready, and when and where to go for a service.',
+        'After payment it also shows any download links, when the parcel is ready, when and where to go for a service, and the payment_id.',
       inputSchema: toolInput({ purchase_code: purchaseCode }),
       outputSchema: results.orderResult,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     ({ purchase_code }) => answer(() => describeOrder(purchase_code)),
+  );
+
+  server.registerTool(
+    'track_order',
+    {
+      title: 'Track an order',
+      description:
+        'See how far a paid order is, with only its payment_id: what was bought, when it was paid, the status of every item, when and where ' +
+        'to collect the parcel, and when and where a service is. It opens and changes nothing: everything else needs the purchase_code.',
+      inputSchema: toolInput({ payment_id: paymentId }),
+      outputSchema: results.trackingResult,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ payment_id }) => answer(() => results.describeTracking(db, secondsUntilReady, payment_id, now)),
   );
 
   server.registerTool(

@@ -45,7 +45,7 @@ test('nothing can be downloaded before payment', async (t) => {
 
 test('every tool answers every wrong code with the same words', async (t) => {
   const shop = await openTestShop(t);
-  const { purchase_code } = await placePaidOrder(shop);
+  const { purchase_code, payment_id } = await placePaidOrder(shop);
   const log = t.mock.method(console, 'error', () => {});
   const otherInput = {
     set_quantity: { product_id: ebookId, quantity: 1 },
@@ -64,7 +64,8 @@ test('every tool answers every wrong code with the same words', async (t) => {
 
   const almostTheCode = purchase_code.slice(0, -1) + (purchase_code.endsWith('0') ? '1' : '0');
   for (const [tool, input] of Object.entries(otherInput)) {
-    for (const wrongCode of ['nonsense', '', almostTheCode, purchase_code.toUpperCase(), `${purchase_code}\0`]) {
+    // The payment ID can only look, with track_order.
+    for (const wrongCode of ['nonsense', '', almostTheCode, purchase_code.toUpperCase(), `${purchase_code}\0`, payment_id]) {
       const message = await shop.callAndFail(tool, { purchase_code: wrongCode, ...input });
       assert.equal(message, 'No cart or order has this purchase code. Check the code, or call create_cart to start a new cart.');
     }

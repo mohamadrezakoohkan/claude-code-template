@@ -20,6 +20,8 @@ import {
   paymentFor,
   placeOrder,
   placePaidOrder,
+  samePaymentId,
+  testNow,
   type TestShop,
   type TimesResult,
   undoWhenTestEnds,
@@ -307,7 +309,7 @@ test('a new buyer starts on the landing page, which names no product and no pric
   const landing = screen.text();
   assert.match(landing, /Tax and delivery included.*No account needed/);
   assert.match(landing, /One shop for products, downloads and services\. +One cart, one payment\./);
-  for (const words of ['Online Shop', 'Cart', 'Physical products', 'Digital products', 'Services', 'Everything', 'Open an earlier purchase', 'Shop with an AI agent', 'Payment is simulated', 'Orders cannot be cancelled']) {
+  for (const words of ['Online Shop', 'Cart', 'Physical products', 'Digital products', 'Services', 'Everything', 'Track an order', 'Open an earlier purchase', 'Shop with an AI agent', 'Payment is simulated', 'Orders cannot be cancelled']) {
     assert.ok(landing.includes(words), words);
   }
   assert.deepEqual(productsOn(screen), []);
@@ -667,6 +669,210 @@ test('the view of an earlier purchase opens it, and knows the code of the one be
   await screen.press('open');
   assert.match(screen.part('view-title').textContent, /Your order is paid/);
   assert.deepEqual(screen.remembered(), { code: paidCode, previousCode: cartCode });
+});
+
+/** Opens the view of the door "Track an order" and asks for this payment ID. */
+async function trackInPage(screen: ShopPage, paymentId: string | null) {
+  if (!screen.has('track-id')) {
+    if (!screen.has('door-track')) await screen.press('to-landing');
+    await screen.press('door-track');
+  }
+  screen.type('track-id', paymentId!);
+  await screen.press('track');
+}
+
+test('anybody tracks an order with its payment ID, and sees no price and no purchase code', async (t) => {
+  const shop = await openTestShop(t);
+  const order = await placePaidOrder(shop, { [ebookId]: 1, [notebookId]: 2, [classId]: '2027-01-04T15:00:00+01:00' });
+  await shop.db.query(`UPDATE payments SET paid_at = '2026-12-01T12:00:00Z'`);
+  const screen = await openShopPage(t, shop);
+  const announced = () => screen.part('announcements').textContent;
+  await screen.press('door-track');
+  assert.equal(screen.part('view-title').textContent, 'Track an order');
+  assert.equal(screen.document.activeElement.id, 'view-title');
+
+  await screen.press('track');
+  assert.match(screen.part('track-order').textContent, /Type or paste the payment ID here\./);
+  await trackInPage(screen, order.purchase_code);
+  assert.match(screen.part('track-order').textContent, /No paid order has this payment ID\. Check it and try again\./);
+  assert.equal(screen.part('track-id').getAttribute('aria-invalid'), 'true');
+  assertForPeople(screen.text());
+
+  // The parcel comes first, then the file, then the service.
+  await trackInPage(screen, order.payment_id!.toLowerCase());
+  assert.equal(screen.has('message'), false);
+  const words = screen.part('main').textContent.replace(/\s+/g, ' ');
+  assert.match(
+    words,
+    new RegExp(
+      [
+        `Paid Tuesday 1 December 2026, 13:00:00, Madrid time \\(UTC\\+1\\) Payment ID ${order.payment_id}`,
+        'Parcel Ready Notebook Physical product · 2 pieces',
+        'Ready to collect Tuesday 1 December 2026, 13:01:00, Madrid time \\(UTC\\+1\\) Collect it with the purchase code\\.',
+        'Pickup point North Station 12 Lantern Street, next to the station entrance',
+        'E-book Digital product Ready Open it with the purchase code\\.',
+        'Class, 1 hour Service Monday 4 January 2027, 15:00-16:00, Madrid time \\(UTC\\+1\\) Classroom, 8 Main Street, first floor Booked Go there at that time with the purchase code\\.$',
+      ].join(' '),
+    ),
+  );
+  assert.doesNotMatch(words, /€|purchase_|\bYour\b/);
+  assertForPeople(screen.text());
+  // As with every button that stays, the focus stays too, and a screen reader hears what came.
+  assert.equal(screen.document.activeElement.id, 'track');
+  assert.equal(
+    announced(),
+    'The order is found. Parcel: Ready. E-book: Ready. Class, 1 hour: Booked. Paid on Tuesday 1 December 2026, 13:00:00, Madrid time (UTC+1)',
+  );
+});
+
+test('the page shows each status of a tracked order, and the newest order in place of the one before', async (t) => {
+  let now = testNow;
+  const shop = await openTestShop(t, { now: () => now });
+  const parcel = await placePaidOrder(shop, { [notebookId]: 1 });
+  const booking = await placePaidOrder(shop, { [classId]: '2027-01-04T10:00:00+01:00' });
+  const screen = await openShopPage(t, shop);
+
+  await trackInPage(screen, parcel.payment_id);
+  assert.match(screen.part('announcements').textContent, /^The order is found\. Parcel: On its way\. Paid on /);
+  assert.match(screen.part('parcel').textContent, /On its way[^]*Ready to collect/);
+  assert.doesNotMatch(screen.part('parcel').textContent, /purchase code|pieces|Collected/);
+  await letTimePass(shop, 61);
+  await shop.call('collect_parcel', { purchase_code: parcel.purchase_code });
+  await screen.press('track');
+  assert.match(screen.part('announcements').textContent, /^The order is found\. Parcel: Collected\. Paid on /);
+  const { collected_at_label } = (await shop.call<OrderResult>('get_order', { purchase_code: parcel.purchase_code })).parcel!;
+  assert.ok(screen.part('parcel').textContent.includes(collected_at_label!));
+  assert.doesNotMatch(screen.part('parcel').textContent, /On its way|Ready|purchase code/);
+
+  await trackInPage(screen, booking.payment_id);
+  assert.equal(screen.has('parcel'), false);
+  assert.match(screen.part(`item-${classId}`).textContent, /Booked/);
+  now = new Date('2027-01-04T11:00:00+01:00');
+  await screen.press('track');
+  assert.match(screen.part(`item-${classId}`).textContent, /Finished/);
+  assert.doesNotMatch(screen.part(`item-${classId}`).textContent, /purchase code/);
+});
+
+/** Asks for this payment ID, and looks at the page twice before the shop answers: at once, and when it takes long. */
+async function lookWhileTracking(screen: ShopPage, paymentId: string, look: (when: string) => void) {
+  const { arrived, release, letThrough } = screen.hold('track_order');
+  const tracking = trackInPage(screen, paymentId);
+  look(`at once: ${paymentId}`);
+  await arrived;
+  letThrough();
+  const waiting = screen.letTimePass(6);
+  assert.match(screen.part('message').textContent, /Still waiting for the shop/);
+  look(`after 6 seconds: ${paymentId}`);
+  release();
+  await Promise.all([tracking, waiting]);
+}
+
+const cannotAsk = [fault, { code: 'server_unavailable' }, { code: 'server_not_connected' }];
+
+test('a tracked order goes away as soon as another one is asked for, whatever the shop then answers', async (t) => {
+  const shop = await openTestShop(t);
+  const { payment_id } = await placePaidOrder(shop);
+  const { payment_id: otherId } = await placePaidOrder(shop);
+  const screen = await openShopPage(t, shop);
+  const assertGone = (when: string) => assert.equal(screen.has('tracked'), false, when);
+
+  await trackInPage(screen, payment_id);
+  await lookWhileTracking(screen, otherId!, assertGone);
+  assert.ok(screen.part('tracked').textContent.includes(otherId!), 'the result shows the ID it belongs to');
+  await trackInPage(screen, 'nonsense');
+  assertGone('after a refusal');
+  await trackInPage(screen, payment_id);
+  await trackInPage(screen, '');
+  assertGone('after an empty field');
+
+  for (const error of cannotAsk) {
+    delete screen.errorsAfterHold.track_order;
+    await trackInPage(screen, payment_id);
+    screen.errorsAfterHold.track_order = error;
+    await lookWhileTracking(screen, otherId!, assertGone);
+    assertGone(error.code);
+  }
+
+  // The view is empty again for whoever comes back to it.
+  delete screen.errorsAfterHold.track_order;
+  await trackInPage(screen, payment_id);
+  await screen.press('to-landing');
+  await screen.press('door-track');
+  assert.equal(screen.has('tracked'), false);
+  assert.equal(screen.part('track-id').value, '');
+});
+
+test('a tracked order stays while the same one is asked for again, however its ID is typed and also when that fails', async (t) => {
+  const shop = await openTestShop(t);
+  await placePaidOrder(shop, { [notebookId]: 1 });
+  await shop.db.query('UPDATE payments SET payment_id = $1', [samePaymentId.id]);
+  const screen = await openShopPage(t, shop);
+  await trackInPage(screen, samePaymentId.id);
+  const parcel = screen.part('parcel');
+  const assertStays = (when: string) => {
+    assert.ok(screen.has('parcel') && screen.part('parcel') === parcel, when); // the same part: it was never away
+    assert.match(parcel.textContent, /On its way/, when);
+  };
+
+  for (const typed of samePaymentId.spellings) {
+    await lookWhileTracking(screen, typed, assertStays);
+    assertStays(`after the answer: ${typed}`);
+    assert.equal(screen.has('message'), false, 'the shop knows this spelling too');
+  }
+  for (const error of cannotAsk) {
+    screen.errorsAfterHold.track_order = error;
+    await lookWhileTracking(screen, samePaymentId.spellings[0]!, assertStays);
+    assertStays(`after ${error.code}`);
+  }
+
+  // Only when the shop says that it does not know the order, it goes.
+  screen.errorsAfterHold.track_order = toolError('No paid order has this payment ID.', 'Check it.');
+  await lookWhileTracking(screen, samePaymentId.id, assertStays);
+  assert.equal(screen.has('tracked'), false);
+});
+
+test('tracking touches neither the open purchase nor what the browser remembers', async (t) => {
+  const shop = await openTestShop(t);
+  const { purchase_code: code } = await fillCart(shop, { [notebookId]: 1 });
+  const { payment_id, purchase_code: previousCode } = await placePaidOrder(shop);
+  const screen = await openShopPage(t, shop, { code, previousCode });
+  const { purchase } = screen.state();
+
+  // While the shop is asked, no other view can open. So the answer never arrives in one.
+  await screen.press('to-landing');
+  await screen.press('door-track');
+  screen.type('track-id', payment_id!);
+  const { arrived, release } = screen.hold('track_order');
+  const tracking = screen.press('track');
+  await arrived;
+  const waiting = screen.letTimePass(1);
+  screen.pressAtOnce('to-cart');
+  assert.equal(screen.part('view-title').textContent, 'Track an order');
+  release();
+  await Promise.all([tracking, waiting]);
+  assert.equal(screen.has('tracked'), true);
+
+  assert.deepEqual(screen.state().purchase, purchase);
+  assert.deepEqual(screen.remembered(), { code, previousCode });
+  await screen.press('to-cart');
+  assert.match(screen.part('cart-items').textContent, /Notebook/);
+});
+
+test('a paid order shows its payment ID to copy, and that ID tracks it', async (t) => {
+  const shop = await openTestShop(t);
+  const { purchase_code: code } = await placeOrder(shop, { [ebookId]: 1 });
+  const screen = await openShopPage(t, shop, { code, previousCode: null });
+  assert.equal(screen.has('payment-id'), false, 'not before it is paid');
+  await screen.press('pay');
+  const paymentId = screen.part('payment-id').textContent;
+  assert.equal(paymentId, (await shop.call<OrderResult>('get_order', { purchase_code: code })).payment_id);
+  assert.match(screen.text(), /It shows what you bought, how far it is, and where and when you receive it/);
+  await screen.press('copy-payment-id');
+  assert.match(screen.part('copy-payment-id').textContent, /Copied/);
+
+  await screen.press('new-purchase');
+  await trackInPage(screen, paymentId);
+  assert.match(screen.part(`item-${ebookId}`).textContent, /E-book/);
 });
 
 test('a buyer who comes back skips the landing page', async (t) => {
@@ -1149,6 +1355,14 @@ const lateAnswers: Record<string, LateAnswer> = {
     getReady: async (screen, shop) => typeEarlierCode(screen, (await fillCart(shop)).purchase_code),
     ask: (screen) => screen.press('open'),
   },
+  'tracking an order': {
+    tool: 'track_order',
+    async getReady(screen, shop) {
+      const { payment_id } = await placePaidOrder(shop);
+      await trackInPage(screen, payment_id); // so an order is on screen already
+    },
+    ask: (screen) => screen.press('track'),
+  },
   'reading a file': { tool: 'get_file', makePurchase: placePaidOrder, ask: (screen) => screen.press(`read-${ebookId}`) },
   'collecting a parcel': {
     tool: 'collect_parcel',
@@ -1203,11 +1417,11 @@ function assertNothingLeft(screen: ShopPage, when: string): void {
   assert.match(screen.text(), /^\s*Online Shop\s+Someone else signed in\s+Reload this page to continue\.\s*$/, when);
   assert.equal(screen.part('announcements').textContent, 'Someone else signed in. Reload this page to continue.', when);
   assert.deepEqual(screen.remembered(), { code: null, previousCode: null }, when);
-  const { view, purchase, previousCode, times, typed, message } = screen.state();
+  const { view, purchase, previousCode, times, tracked, typed, message } = screen.state();
   const emptyPurchase = { code: null, isStarted: false, cart: null, order: null, pickupPointId: null, files: {}, parcelReadyAt: null };
   assert.deepEqual(
-    { view, purchase, previousCode, times, typed, message },
-    { view: 'waiting', purchase: emptyPurchase, previousCode: null, times: null, typed: {}, message: null },
+    { view, purchase, previousCode, times, tracked, typed, message },
+    { view: 'waiting', purchase: emptyPurchase, previousCode: null, times: null, tracked: null, typed: {}, message: null },
     when,
   );
 }

@@ -19,6 +19,24 @@ export const consultationId = 'consultation';
 /** What time it is in every test that does not bring its own clock: Monday 4 January 2027, 09:00 in the shop. */
 export const testNow = new Date('2027-01-04T09:00:00+01:00');
 
+/** A payment ID, and ways to type it that all mean the same. */
+export const samePaymentId = {
+  id: 'PAY-7K3M-0QT1-2BHD-W5RN',
+  spellings: [
+    'pay-7k3m-0qt1-2bhd-w5rn',
+    'PAY7K3M0QT12BHDW5RN',
+    '  PAY 7K3M 0QT1 2BHD W5RN\n',
+    'P-A-Y7K3-M0Q-T12BHD - W5RN',
+    'PAY–7K3M—0QT1‑2BHD−W5RN', // the dashes that other programs make of a "-"
+    'PAY-7K3M-OQTI-2BHD-W5RN',
+    'pay-7k3m-oqtl-2bhd-w5rn',
+    'PAY-7K3M-0QT1-2BHD-W5RN.',
+    '“PAY-7K3M-0QT1-2BHD-W5RN”',
+    '\u2060PAY-7K3M-\u200B0QT1-2BHD-W5RN\uFEFF', // characters that nobody sees, which chat apps add
+    'PAY-7K3M-0QT1-2BHD-W5RN\0',
+  ],
+};
+
 export type ServiceTime = { start: string; time_zone: string; label: string };
 
 export type TimesResult = {
@@ -50,25 +68,38 @@ export type CartResult = {
   next_step: string;
 };
 
+type Parcel = {
+  time_zone: string;
+  ready_at: string;
+  ready_at_label: string;
+  ready_in_seconds: number;
+  collected_at: string | null;
+  collected_at_label: string | null;
+};
+
 export type OrderResult = {
   purchase_code: string;
   checkout_number: number;
   status: 'awaiting_payment' | 'paid';
+  payment_id: string | null;
   cart_has_changed: boolean;
   items: (Item & { status: string; next_action: string })[];
   total_euro_cents: number;
   pickup_point: PickupPoint | null;
-  parcel: {
-    time_zone: string;
-    ready_at: string;
-    ready_at_label: string;
-    ready_in_seconds: number;
-    collected_at: string | null;
-    collected_at_label: string | null;
-  } | null;
+  parcel: Parcel | null;
   downloads: { product_id: string; file_name: string; url: string }[];
   notices: string[];
   next_step: string;
+};
+
+export type TrackingResult = {
+  payment_id: string;
+  time_zone: string;
+  paid_at: string;
+  paid_at_label: string;
+  items: (Omit<Item, 'price_euro_cents'> & { status: string })[];
+  pickup_point: PickupPoint | null;
+  parcel: Parcel | null;
 };
 
 /** Either the result of a tool, or the message the buyer sees when it is refused. */

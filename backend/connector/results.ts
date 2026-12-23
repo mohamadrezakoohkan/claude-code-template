@@ -5,11 +5,12 @@ import type { BuyerError } from '../buyer-error.ts';
 import { type Cart, getCart, type Item } from '../cart/cart.ts';
 import { listFiles } from '../delivery/digital-files.ts';
 import { type PaidItemStatus, statusOfPaidItem } from '../delivery/item-status.ts';
-import { getParcel } from '../delivery/parcels.ts';
+import { getParcel, type Parcel } from '../delivery/parcels.ts';
 import { needsPickupPoint, pickupPoints } from '../delivery/pickup-points.ts';
 import { describeTime, findFreeTimes } from '../delivery/service-times.ts';
 import { type Clock, labelOfMoment, shopTimeZone, toShopTime } from '../delivery/shop-time.ts';
-import { getOrder } from '../orders/orders.ts';
+import { getOrder, type Order } from '../orders/orders.ts';
+import { findPurchaseCode } from '../payments/payments.ts';
 import { downloadLink } from './downloads.ts';
 
 /** What every buyer must know before paying. People read these too, so they name no tools or fields. */
@@ -51,7 +52,20 @@ const item = z.object({
   service_place: z.string().nullable().describe('Where the buyer goes for a service. null for other products'),
 });
 
+const paidItemStatus = z.enum(['ready_to_download', 'on_its_way', 'ready_for_pickup', 'collected', 'booked', 'finished']);
+
 const pickupPoint = z.object({ pickup_point_id: z.string(), name: z.string(), address: z.string() });
+
+const parcel = z.object({
+  time_zone: timeZone,
+  ready_at: time,
+  ready_at_label: timeLabel,
+  ready_in_seconds: wholeNumber.describe(
+    'How many seconds to wait, from this answer, until the parcel is ready. 0 when it is ready',
+  ),
+  collected_at: time.nullable(),
+  collected_at_label: timeLabel.nullable(),
+});
 
 /**
  * What a refusal holds: two texts, first the message for people and then the next step for agents. An agent reads
@@ -109,30 +123,25 @@ export const orderResult = z.object({
   purchase_code: purchaseCode,
   checkout_number: wholeNumber.describe('The checkout that this order shows. pay_order needs it'),
   status: z.enum(['awaiting_payment', 'paid']),
+  payment_id: z
+    .string()
+    .nullable()
+    .describe(
+      'Give this to the buyer too. track_order shows with it, to anybody who has it, what was bought, how far it is, and where ' +
+        'and when it is received. It cannot open or change anything. Tell the buyer this before it is shared. null until the order is paid',
+    ),
   cart_has_changed: z
     .boolean()
     .describe('true when the cart is no longer what this checkout shows: call checkout again before paying'),
   items: z.array(
     item.extend({
-      status: z.enum(['awaiting_payment', 'ready_to_download', 'on_its_way', 'ready_for_pickup', 'collected', 'booked', 'finished']),
+      status: z.enum(['awaiting_payment', ...paidItemStatus.options]),
       next_action: z.string().describe('What to do next for this item'),
     }),
   ),
   total_euro_cents: euroCents,
   pickup_point: pickupPoint.nullable().describe('Where the parcel goes. null without a physical product'),
-  parcel: z
-    .object({
-      time_zone: timeZone,
-      ready_at: time,
-      ready_at_label: timeLabel,
-      ready_in_seconds: wholeNumber.describe(
-        'How many seconds to wait, from this answer, until the parcel is ready. 0 when it is ready',
-      ),
-      collected_at: time.nullable(),
-      collected_at_label: timeLabel.nullable(),
-    })
-    .nullable()
-    .describe('All physical products of the order, in one parcel. null until the order is paid'),
+  parcel: parcel.nullable().describe('All physical products of the order, in one parcel. null until the order is paid'),
   downloads: z
     .array(
       z.object({
@@ -144,6 +153,21 @@ export const orderResult = z.object({
     .describe('Links to the digital products. Empty until the order is paid, or when this connection has no links: get_file always works'),
   notices: z.array(z.string()).describe('Tell the buyer these before paying. Empty once the order is paid'),
   next_step: nextStep,
+});
+
+/** Anybody who has the payment ID may see this. So it names each field that it takes from an item. */
+export const trackingResult = z.object({
+  payment_id: z.string(),
+  time_zone: timeZone,
+  paid_at: time,
+  paid_at_label: timeLabel,
+  items: z.array(
+    item
+      .pick({ product_id: true, product_name: true, type: true, quantity: true, service_time: true, service_place: true })
+      .extend({ status: paidItemStatus }),
+  ),
+  pickup_point: pickupPoint.nullable().describe('Where the parcel goes. null without a physical product'),
+  parcel: parcel.nullable().describe('All physical products of the order, in one parcel. null without a physical product'),
 });
 
 export const fileResult = z.object({
@@ -210,9 +234,10 @@ export async function describeOrder(
     purchase_code,
     checkout_number: order.checkout_number,
     status: order.status,
+    payment_id: order.payment_id,
     cart_has_changed: order.cart_has_changed,
     total_euro_cents: order.total_euro_cents,
-    pickup_point: pickupPoints.find((point) => point.pickup_point_id === order.pickup_point_id) ?? null,
+    pickup_point: describePickupPoint(order),
   };
 
   if (order.status === 'awaiting_payment') {
@@ -241,21 +266,62 @@ export async function describeOrder(
   return {
     ...whatWasOrdered,
     items,
-    parcel: parcel
-      ? {
-          time_zone: shopTimeZone,
-          ready_at: toShopTime(parcel.ready_at),
-          ready_at_label: labelOfMoment(parcel.ready_at),
-          ready_in_seconds: parcel.ready_in_seconds,
-          collected_at: parcel.collected_at && toShopTime(parcel.collected_at),
-          collected_at_label: parcel.collected_at && labelOfMoment(parcel.collected_at),
-        }
-      : null,
+    parcel: describeParcel(parcel),
     downloads: shopUrl ? files.map((file) => ({ ...file, url: downloadLink(shopUrl, purchase_code, file.product_id) })) : [],
     notices: [],
     next_step:
       (nothingLeft ? 'Nothing is left to do for this order. ' : 'Follow the next_action of each item. ') +
-      'Keep the purchase_code: get_order shows this order again at any time.',
+      'Keep the purchase_code: get_order shows this order again at any time. ' +
+      'The payment_id can be shared, but first tell the buyer what it shows: what was bought, how far it is, and where and when it is received.',
+  };
+}
+
+/**
+ * What a payment ID shows to anybody who has it: what was bought, how far it is, and where and when it is received.
+ * Nothing here opens or changes the purchase.
+ */
+export async function describeTracking(
+  db: Pool,
+  secondsUntilReady: number,
+  typedPaymentId: string,
+  now: Clock,
+): Promise<z.infer<typeof trackingResult>> {
+  const purchaseCode = await findPurchaseCode(db, typedPaymentId);
+  const order = await getOrder(db, purchaseCode);
+  const parcel = await getParcel(db, purchaseCode, secondsUntilReady);
+  const moment = now();
+  return {
+    payment_id: order.payment_id!,
+    time_zone: shopTimeZone,
+    paid_at: toShopTime(order.paid_at!),
+    paid_at_label: labelOfMoment(order.paid_at!),
+    items: order.items.map((item) => ({
+      product_id: item.product_id,
+      product_name: item.product_name,
+      type: item.type,
+      quantity: item.quantity,
+      status: statusOfPaidItem(item, parcel, moment),
+      service_time: item.service_start && describeTime(item.service_start),
+      service_place: item.service_place,
+    })),
+    pickup_point: describePickupPoint(order),
+    parcel: describeParcel(parcel),
+  };
+}
+
+function describePickupPoint(order: Order) {
+  return pickupPoints.find((point) => point.pickup_point_id === order.pickup_point_id) ?? null;
+}
+
+function describeParcel(parcel: Parcel | undefined) {
+  if (!parcel) return null;
+  return {
+    time_zone: shopTimeZone,
+    ready_at: toShopTime(parcel.ready_at),
+    ready_at_label: labelOfMoment(parcel.ready_at),
+    ready_in_seconds: parcel.ready_in_seconds,
+    collected_at: parcel.collected_at && toShopTime(parcel.collected_at),
+    collected_at_label: parcel.collected_at && labelOfMoment(parcel.collected_at),
   };
 }
 

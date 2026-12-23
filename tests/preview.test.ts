@@ -7,7 +7,17 @@ import { PGlite } from '@electric-sql/pglite';
 import { buildPreview } from './preview/build.ts';
 import { Pool } from './preview/pg-stand-in.ts';
 import { openShopOnPglite } from './preview/shop-on-pglite.ts';
-import { classId, ebookId, notebookId, type OrderResult, paymentFor, placeOrder, testNow, toolCallsOf } from './test-shop.ts';
+import {
+  classId,
+  ebookId,
+  notebookId,
+  type OrderResult,
+  paymentFor,
+  placeOrder,
+  testNow,
+  toolCallsOf,
+  type TrackingResult,
+} from './test-shop.ts';
 
 const classStart = '2027-01-05T10:00:00+01:00';
 
@@ -42,10 +52,38 @@ test('the shop works on the database of the preview: a mixed purchase, refusals 
   const received = await shop.call<OrderResult>('collect_parcel', { purchase_code });
   assert.ok(received.parcel?.collected_at);
   assert.equal(received.items.find((item) => item.product_id === classId)?.status, 'booked');
+  const { items } = await shop.call<TrackingResult>('track_order', { payment_id: paid.payment_id });
+  assert.deepEqual(items.map((item) => item.status), ['booked', 'ready_to_download', 'collected']);
 
   // This payment takes the notebooks and is recorded, and only then finds that the time of the class is taken.
   assert.match(await shop.callAndFail('pay_order', paymentFor(tooLate)), /taken by another buyer/);
   assert.deepEqual(await readStockAndPayments(), { stock: 23, payments: '1' });
+});
+
+test('orders that a browser stored before payment IDs existed each get one of their own', async (t) => {
+  const database = await openDatabase(t);
+  const before = toolCallsOf((await openShopOnPglite(database, 0, () => testNow)).client);
+  const codes: string[] = [];
+  for (const productId of [ebookId, notebookId]) {
+    const order = await placeOrder(before, { [productId]: 1 });
+    await before.call('pay_order', paymentFor(order));
+    codes.push(order.purchase_code);
+  }
+  await database.exec(`
+    ALTER TABLE payments DROP COLUMN payment_id;
+    DROP FUNCTION new_payment_id();
+    DELETE FROM applied_sql_files WHERE file_name = '006-payment-ids.sql';
+  `);
+
+  const now = toolCallsOf((await openShopOnPglite(database, 0, () => testNow)).client);
+  const tracked = await Promise.all(
+    codes.map(async (purchase_code) => {
+      const { payment_id } = await now.call<OrderResult>('get_order', { purchase_code });
+      return now.call<TrackingResult>('track_order', { payment_id });
+    }),
+  );
+  assert.deepEqual(tracked.map(({ items }) => items[0]!.status), ['ready_to_download', 'ready_for_pickup']);
+  assert.notEqual(tracked[0]!.payment_id, tracked[1]!.payment_id);
 });
 
 test('on the one connection of the preview, everybody waits for an open transaction, but not forever', async (t) => {

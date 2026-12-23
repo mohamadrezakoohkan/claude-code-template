@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Online Shop</title>
-<meta name="claude:search" content="The page of the online shop. Here a buyer finds physical products, digital products and services, puts any mix in a cart, pays a simulated payment, and receives everything in the page. It also opens an earlier purchase with its code, and says how to shop with an AI agent. It is light and quiet, and starts with four doors, one for each type of product and one for everything. Also known as: online shop, shop page.">
+<meta name="claude:search" content="The page of the online shop. Here a buyer finds physical products, digital products and services, puts any mix in a cart, pays a simulated payment, and receives everything in the page. It also shows how far a paid order is with its payment ID, opens an earlier purchase with its code, and says how to shop with an AI agent. It is light and quiet, and starts with four doors, one for each type of product and one for everything. Also known as: online shop, shop page.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!--
   This page holds no shop rules. It shows what the shop answers, and calls the tools of the shop for everything
@@ -226,7 +226,6 @@
     .door-picture .door-icon { width: 88px; height: 88px; }
     .door > .door-text { padding: var(--space-24) var(--space-8) var(--space-24) var(--space-24); }
     .door > .icon { margin: 26px var(--space-24) 0 0; } /* level with the name */
-    .small-doors { grid-template-columns: repeat(2, 1fr); }
     .products { grid-template-columns: repeat(2, 1fr); }
     .with-summary { grid-template-columns: 3fr 2fr; }
     .day { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-24); }
@@ -234,6 +233,7 @@
   @media (min-width: 1000px) {
     .products { grid-template-columns: repeat(3, 1fr); }
     .doors { grid-template-columns: repeat(4, 1fr); }
+    .small-doors { grid-template-columns: repeat(3, 1fr); }
   }
   @media (max-width: 719px) {
     .card, .product-text { padding: var(--space-16); }
@@ -327,6 +327,9 @@
     <symbol id="icon-everything" viewBox="0 0 120 120">
       <path d="M20 20h34v34H20z M66 20h34v34H66z M20 66h34v34H20z M66 66h34v34H66z"/>
     </symbol>
+    <symbol id="icon-track" viewBox="0 0 120 120">
+      <path class="door-icon-surface" d="M60 108C40 82 26 66 26 48a34 34 0 0 1 68 0c0 18-14 34-34 60z"/><circle cx="60" cy="48" r="12"/>
+    </symbol>
     <symbol id="icon-earlier" viewBox="0 0 120 120">
       <circle cx="60" cy="60" r="42"/><path d="M60 34v28l18 12"/>
     </symbol>
@@ -357,7 +360,7 @@ const server = 'host:online-shop';
 
 /** Everything the page knows. Only the shop decides what is in products, times and the purchase. */
 const state = {
-  view: 'waiting', // or landing, products, earlier, agent, times, cart, payment, receive
+  view: 'waiting', // or landing, products, track, earlier, agent, times, cart, payment, receive
   purchase: emptyPurchase(),
   previousCode: null, // of the purchase that was open before this one, so that it is not lost by accident
   products: null, // until the shop has given them
@@ -366,6 +369,7 @@ const state = {
   productType: 'everything', // or physical, digital, service: the door whose products are shown
   times: null,
   viewBeforeTimes: null,
+  tracked: null, // the order that was found with a payment ID. It has nothing to do with the purchase
   typed: {}, // what the buyer typed in each field, until the shop has it
   busyButton: null,
   copiedButton: null,
@@ -425,7 +429,7 @@ function closeForGood(error) {
   state.isClosedForGood = true;
   // An answer that came in just before this may still be on its way to the screen. The timer lets it finish first.
   setTimeout(() => {
-    Object.assign(state, { view: 'waiting', purchase: emptyPurchase(), previousCode: null, times: null, typed: {}, busyButton: null });
+    Object.assign(state, { view: 'waiting', purchase: emptyPurchase(), previousCode: null, times: null, tracked: null, typed: {}, busyButton: null });
     saveCodes();
     showProblem(error);
     render();
@@ -665,7 +669,7 @@ function fits(view) {
   if (order?.status === 'paid') return view === 'receive';
   if (view === 'payment') return order !== null && !order.cart_has_changed;
   if (view === 'times') return state.times !== null;
-  return ['landing', 'products', 'earlier', 'agent', 'cart'].includes(view);
+  return ['landing', 'products', 'track', 'earlier', 'agent', 'cart'].includes(view);
 }
 
 /** Where a buyer who comes back continues. Without a purchase in progress, that is the landing page. */
@@ -846,6 +850,41 @@ async function openPurchase(code) {
   state.view = viewToContinue();
 }
 
+function pressTrack() {
+  const paymentId = document.getElementById('track-id').value.trim();
+  // An older order goes away before the shop is asked about another one. The same order stays until its newer answer.
+  if (state.tracked && !isSamePaymentId(paymentId, state.tracked.payment_id)) state.tracked = null;
+  if (paymentId !== '') return run('track', () => trackOrder(paymentId), 'track-id');
+  say('track-id', 'Type or paste the payment ID here.', 'problem');
+  render();
+}
+
+/** Whether these are one ID, however each is typed. The shop decides how an ID is read: the tests compare this with it. */
+function isSamePaymentId(first, second) {
+  const plain = (id) => id.toUpperCase().replace(/[^A-Z0-9]/g, '').replaceAll('O', '0').replace(/[IL]/g, '1');
+  return plain(first) === plain(second);
+}
+
+async function trackOrder(paymentId) {
+  try {
+    state.tracked = await read('track_order', { payment_id: paymentId });
+  } catch (error) {
+    if (refusalIn(error) !== undefined) state.tracked = null; // the shop does not know this order any more
+    throw error;
+  }
+  const { items, paid_at_label } = state.tracked;
+  const inParcel = items.find((item) => item.type === 'physical'); // all of them travel together
+  const parts = outsideParcel(items).map((item) => `${item.product_name}: ${statusInWords(item.status)}`);
+  if (inParcel) parts.unshift(`Parcel: ${statusInWords(inParcel.status)}`);
+  announce(`The order is found. ${parts.join('. ')}. Paid on ${paid_at_label}`);
+}
+
+/** What does not travel in the parcel of an order that is tracked: first the files, then the services. */
+function outsideParcel(items) {
+  const files = items.filter((item) => item.type === 'digital');
+  return [...files, ...items.filter((item) => item.type !== 'physical' && item.type !== 'digital')];
+}
+
 function startNewPurchase() {
   Object.assign(state, { purchase: emptyPurchase(), previousCode: codeOf(state.purchase) });
   saveCodes();
@@ -896,7 +935,7 @@ async function checkParcel() {
 
 function announceParcel() {
   const { status } = state.purchase.order.items.find((item) => item.type === 'physical');
-  announce(`Your parcel: ${statuses[status]?.words ?? inWords(status)}`);
+  announce(`Your parcel: ${statusInWords(status)}`);
 }
 
 // ---------------------------------------------------------------- Opening the page
@@ -940,7 +979,7 @@ async function openShop() {
 }
 
 function goTo(view) {
-  Object.assign(state, { view, typed: {}, focusNext: [] });
+  Object.assign(state, { view, tracked: null, typed: {}, focusNext: [] });
   render();
 }
 
@@ -989,6 +1028,10 @@ const statuses = {
   booked: { words: 'Booked', kind: 'done' },
   finished: { words: 'Finished', kind: 'plain' },
 };
+
+function statusInWords(status) {
+  return statuses[status]?.words ?? inWords(status);
+}
 
 function say(place, text, kind) {
   if (state.isClosedForGood) return; // what this is about is gone
@@ -1165,8 +1208,7 @@ function statusLabel(words, kind, id = null) {
 
 /** How far an item is, also when this page does not know its status. */
 function itemStatus({ status }) {
-  const { words, kind } = statuses[status] ?? { words: inWords(status), kind: 'plain' };
-  return statusLabel(words, kind);
+  return statusLabel(statusInWords(status), statuses[status]?.kind ?? 'plain');
 }
 
 function copyButton(id, textId, text, about) {
@@ -1211,9 +1253,13 @@ function timesButton(productId, name, text, look) {
 
 /**
  * One product in the cart or the order: what it is and costs, then the details of its type, then the rest.
- * Its name is an h2, or an h3 inside a card that has an h2 of its own.
+ * Its name is an h2, or an h3 inside a card that has an h2 of its own. An order that is tracked has no prices.
  */
 function itemRow(item, headingTag, ...rest) {
+  const { quantity, price_euro_cents } = item;
+  const facts = [typeInWords(item.type)];
+  if (price_euro_cents !== undefined) facts.push(`${quantity}\u00A0×\u00A0${euros(price_euro_cents)}`);
+  else if (quantity > 1) facts.push(`${quantity} pieces`);
   return element(
     'div',
     { class: 'item' },
@@ -1225,7 +1271,7 @@ function itemRow(item, headingTag, ...rest) {
         'div',
         { class: 'close-together' },
         element(headingTag, { class: 'small-heading' }, item.product_name),
-        element('p', { class: 'caption figures' }, `${typeInWords(item.type)} · ${item.quantity}\u00A0×\u00A0${euros(item.price_euro_cents)}`),
+        element('p', { class: 'caption figures' }, facts.join(' · ')),
       ),
       item.service_time && element('p', { class: 'figures' }, item.service_time.label),
       item.service_place && element('p', { class: 'quiet' }, item.service_place),
@@ -1261,6 +1307,7 @@ function landingView() {
     element(
       'ul',
       { class: 'small-doors' },
+      door('track', 'small-door', { name: 'Track an order', line: 'With your payment ID' }, doorIcon('track'), () => goTo('track')),
       door('earlier', 'small-door', { name: 'Open an earlier purchase', line: 'With your purchase code' }, doorIcon('earlier'), () => goTo('earlier')),
       door('agent', 'small-door', { name: 'Shop with an AI agent', line: 'See how to connect one' }, doorIcon('agent'), () => goTo('agent')),
     ),
@@ -1378,6 +1425,66 @@ function productActions(product) {
   return [
     item && statusLabel(`In your cart: ${item.quantity}`, 'done', `in-cart-${id}`),
     quantityForm(product, item?.quantity ?? 1, item ? 'Change' : 'Add to cart', item ? null : 'main'),
+  ];
+}
+
+function trackView() {
+  return element(
+    'div',
+    { id: 'view-track', class: 'apart' },
+    element(
+      'div',
+      { class: 'together' },
+      viewTitle('Track an order'),
+      element('p', null, 'See how far an order is. You get the payment ID when you pay.'),
+    ),
+    form(
+      'track-order',
+      pressTrack,
+      { class: 'card narrow' },
+      field('track-id', 'Payment ID', null, '', { type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' }, button('track', 'Track', null, { look: 'main', busyText: 'Looking…' })),
+    ),
+    state.tracked && trackedOrder(state.tracked),
+  );
+}
+
+/** The next step for the status of a tracked item. The payment ID can only look, so each step takes the purchase code. */
+const stepsWithCode = {
+  ready_to_download: 'Open it with the purchase code.',
+  ready_for_pickup: 'Collect it with the purchase code.',
+  booked: 'Go there at that time with the purchase code.',
+};
+
+/** The order that a payment ID shows, in words for anybody who looks: it may not be their own. */
+function trackedOrder({ payment_id, paid_at_label, items, parcel, pickup_point }) {
+  const inParcel = items.filter((item) => item.type === 'physical');
+  const step = ({ status }) => stepsWithCode[status] && element('p', null, stepsWithCode[status]);
+  return [
+    element(
+      'div',
+      { id: 'tracked', class: 'close-together' },
+      element('h2', null, 'Paid'),
+      element('p', { class: 'figures' }, paid_at_label),
+      element('p', { class: 'caption' }, 'Payment ID ', element('code', null, payment_id)),
+    ),
+    parcel &&
+      element(
+        'section',
+        { id: 'parcel', class: 'card narrow apart' },
+        element('div', { class: 'row at-both-ends' }, element('h2', null, 'Parcel'), itemStatus(inParcel[0])), // all of them travel together
+        element('ul', { class: 'items' }, inParcel.map((item) => element('li', { id: `item-${item.product_id}` }, itemRow(item, 'h3')))),
+        element(
+          'div',
+          { class: 'together' },
+          element('h3', null, parcel.collected_at ? 'Collected' : 'Ready to collect'),
+          element('p', { class: 'figures' }, parcel.collected_at_label ?? parcel.ready_at_label),
+          step(inParcel[0]),
+        ),
+        element('div', { class: 'together' }, element('h3', null, 'Pickup point'), pickupPointFacts(pickup_point)),
+      ),
+    outsideParcel(items).map((item) =>
+      element('section', { id: `item-${item.product_id}`, class: 'card narrow' }, itemRow(item, 'h2', itemStatus(item), step(item))),
+    ),
   ];
 }
 
@@ -1607,7 +1714,7 @@ function paymentView() {
 }
 
 function receiveView() {
-  const { items, total_euro_cents, parcel } = state.purchase.order;
+  const { items, total_euro_cents, payment_id, parcel } = state.purchase.order;
   const inParcel = items.filter((item) => item.type === 'physical');
   const others = items.filter((item) => item.type !== 'physical');
   return element(
@@ -1622,9 +1729,26 @@ function receiveView() {
         'section',
         { class: 'card apart' },
         element('div', { class: 'together' }, statusLabel('Paid', 'done'), totalRow('Total', total_euro_cents), element('p', null, 'You can come back to this order at any time with its purchase code.')),
+        payment_id && paymentIdToShare(payment_id), // a shop from before payment IDs gives none
         element('div', { class: 'together' }, button('new-purchase', 'Start a new purchase', startNewPurchase), element('p', { class: 'caption' }, 'A new purchase gets a new code. Save the code of this one first.')),
       ),
     ),
+  );
+}
+
+function paymentIdToShare(paymentId) {
+  return element(
+    'div',
+    { class: 'together' },
+    element(
+      'div',
+      { class: 'close-together' },
+      element('p', null, element('strong', null, 'Payment ID')),
+      element('code', { id: 'payment-id' }, paymentId),
+      element('p', { class: 'caption' }, 'Follow this order with it, or share it. It shows what you bought, how far it is, and where and when you receive it. It cannot open or change anything.'),
+    ),
+    copyButton('copy-payment-id', 'payment-id', paymentId, 'payment ID'),
+    messageAt('copy-payment-id'),
   );
 }
 
@@ -1698,6 +1822,7 @@ const views = {
   waiting: waitingView,
   landing: landingView,
   products: productsView,
+  track: trackView,
   earlier: earlierView,
   agent: agentView,
   times: timesView,

@@ -37,6 +37,11 @@ const pageChanges = [
     'You can come back to this order at any time with its purchase code.',
     'You can come back to this order with its purchase code, in this browser and for as long as the preview keeps it.',
   ],
+  ['Follow this order with it, or share it.', 'Follow this order with it, only in this preview and in this browser.'],
+  [
+    'You get the payment ID when you pay.',
+    'You get the payment ID when you pay. Here only the IDs of this preview work, in this browser.',
+  ],
 ] as const;
 
 function changePage(page: string): string {

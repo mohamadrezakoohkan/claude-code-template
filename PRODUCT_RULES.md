@@ -33,6 +33,16 @@ The sample products are plain and fit any shop: an e-book, a notebook, a mug, a 
 17. Service: the line is `booked` at payment and shows the time, the place and "show your code". It is `finished` once its hour is over.
 18. Each order line shows its type, its status and the next action.
 
+## Tracking
+Every paid order has a payment ID, made when it is paid. It answers one question: how far is this order? It can be shared, because it can only look, and the buyer reads first what it shows. The purchase code stays the only key.
+
+- **It looks like** `PAY-7K3M-9QTX-2BHD-W5RN`: 16 random characters, never I, L, O or U. Nobody can guess one. Only its letters and digits count, so capitals, spaces, dashes and anything pasted along, such as a full stop, do not matter. O counts as 0, and I and L count as 1.
+- **It shows** when the order was paid, and per item the name, type, quantity and status, with the pickup point and the times of a parcel, and the time and place of a service.
+- **It never shows or does** anything else: no purchase code, prices, files, download links, collecting or changing.
+- **Buyers get it** with the paid order. Orders from before it existed have one too.
+- **Every wrong value gets the same answer:** "No paid order has this payment ID. Check it and try again."
+- An agent does the same with `track_order`.
+
 ## Service times
 19. Monday to Friday, starting on the hour from 10:00 to 15:00, 60 minutes each, for 14 days including today. Show only free times that have not started. One buyer per time.
 20. One shop time zone, `Europe/Madrid`, as a single setting.
