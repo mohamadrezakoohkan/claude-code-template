@@ -32,10 +32,10 @@ type CartState = {
 };
 
 /**
- * Returns the code of a new, empty cart. Nobody can guess it (128 random bits), and it is the only key
- * to the cart and to the order the cart becomes.
+ * Returns the code of a new, empty cart. Nobody can guess it (128 random bits), and whoever has it can use
+ * the cart and the order the cart becomes.
  */
-export async function createCart(db: Pool): Promise<string> {
+export async function createCart(db: Pool | PoolClient): Promise<string> {
   const purchaseCode = `purchase_${randomBytes(16).toString('hex')}`;
   await db.query('INSERT INTO carts (code) VALUES ($1)', [purchaseCode]);
   return purchaseCode;
@@ -152,7 +152,7 @@ export async function getCart(db: Pool | PoolClient, purchaseCode: string): Prom
 }
 
 /** Nothing is added to the sum of the items: the prices include tax and delivery. */
-export function totalOf(items: Item[]): number {
+export function totalOf(items: Pick<Item, 'price_euro_cents' | 'quantity'>[]): number {
   return items.reduce((total, item) => total + item.price_euro_cents * item.quantity, 0);
 }
 

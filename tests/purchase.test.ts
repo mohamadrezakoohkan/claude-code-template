@@ -312,6 +312,9 @@ test('a buyer who leaves out a field reads which one, and where to find its valu
     start: /start: [^:]*: The start of a free time from find_times/,
     checkout_number: /checkout_number: [^:]*: the checkout_number that checkout and get_order show/,
     payment_id: /payment_id: [^:]*: The payment_id that pay_order and get_order show/,
+    account_words: /account_words: [^:]*: The eight words of the account, in their order/,
+    old_words: /old_words: [^:]*: The eight words that stop working/,
+    new_words: /new_words: [^:]*: The eight words from create_account/,
   };
 
   const { tools } = await shop.client.listTools();
@@ -371,14 +374,15 @@ test('the tools explain themselves to a buyer who has no other help', async (t) 
   }
   assert.deepEqual(
     tools.filter((tool) => tool.annotations?.readOnlyHint).map((tool) => tool.name),
-    ['find_products', 'find_times', 'get_cart', 'get_order', 'track_order', 'get_file'],
+    ['find_products', 'find_times', 'get_cart', 'get_order', 'track_order', 'get_file', 'get_purchases'],
   );
+  assert.deepEqual(tools.filter((tool) => tool.annotations?.destructiveHint).map((tool) => tool.name), ['replace_words']);
 
   // Each result names the tool that comes next.
   const { next_step: afterFind } = await shop.call<{ next_step: string }>('find_products');
   assert.match(afterFind, /create_cart.*set_quantity/);
   const emptyCart = await shop.call<CartResult>('create_cart');
-  assert.match(emptyCart.next_step, /Save the purchase_code.*cannot be recovered.*set_quantity/);
+  assert.match(emptyCart.next_step, /Save the purchase_code.*without an account it cannot be recovered.*set_quantity/);
   const cart = await fillCart(shop, { [ebookId]: 1, [notebookId]: 1 });
   assert.match(cart.next_step, /checkout.*pickup_point_id from pickup_points/);
   const order = await placeOrder(shop, { [ebookId]: 1, [notebookId]: 1 });
@@ -394,13 +398,25 @@ test('the tools explain themselves to a buyer who has no other help', async (t) 
     assert.match(text, /tell the buyer (this before it is shared|what it shows)/i);
   }
 
+  // Nobody gets an account unasked, and the old words work until the buyer has the new ones.
+  const describedIn = (name: string) => tools.find((tool) => tool.name === name)?.description ?? '';
+  for (const text of [instructions, describedIn('create_account')]) assert.match(text, /[Oo]nly when the buyer asks for/);
+  assert.match(describedIn('create_account'), /or wants the old words to stop working/);
+  const { account_words, next_step: afterAccount } = await shop.call<{ account_words: string; next_step: string }>('create_account');
+  assert.match(afterAccount, /write these words down.*cannot show them again.*create_cart with them for a new purchase.*save_purchase.*replace_words/);
+  for (const text of [afterAccount, describedIn('replace_words')]) assert.match(text, /once the buyer says|wait until the buyer says/);
+  assert.match(describedIn('replace_words'), /new purchase waits until this is done: the old words would show its code/);
+  const { next_step: afterCartInAccount } = await shop.call<CartResult>('create_cart', { account_words });
+  assert.match(afterCartInAccount, /in the account.*set_quantity/);
+  assert.doesNotMatch(afterCartInAccount, /cannot be recovered/);
+
   // A buyer hears the terms before the cart is filled, and the total before paying.
   assert.match(instructions, /Before filling the cart, tell the buyer: Tax and delivery.*\nBefore paying, tell the buyer the total\./);
 
   // What a buyer must know before paying is in every place they may look at first.
   const payOrder = tools.find((tool) => tool.name === 'pay_order');
   for (const text of [instructions, payOrder?.description, order.notices.join(' ')]) {
-    assert.match(text ?? '', /Tax and delivery are included.*cannot be cancelled.*cannot be recovered/);
+    assert.match(text ?? '', /Tax and delivery are included.*cannot be cancelled.*Without an account, a lost purchase code cannot be recovered/);
   }
 });
 

@@ -22,9 +22,11 @@ is added later.
 One cart holds any mix of products. For a service, you first choose one of its
 free times. You can change the cart until you pay.
 
-Each cart has a purchase code. It is the only key to your cart and your order,
-so save it. A lost code cannot be recovered. The shop does not ask for your
-name, your address or an account.
+Each cart has a purchase code. It opens your cart and your order, so save it.
+Without an account, a lost code cannot be recovered.
+
+An account is optional. It is only eight words, which open all your purchases.
+The shop never asks for your name or your address.
 
 
 3. Checkout

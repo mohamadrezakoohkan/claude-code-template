@@ -42,6 +42,15 @@ const pageChanges = [
     'You get the payment ID when you pay.',
     'You get the payment ID when you pay. Here only the IDs of this preview work, in this browser.',
   ],
+  // The words open what is stored in this browser, so they are no way back when the browser forgets it.
+  [
+    'They open all your purchases, also in another browser or with an AI agent.',
+    'They open all your purchases, but only in this preview and in this browser. When the browser forgets the preview, they cannot help.',
+  ],
+  [
+    'Eight words open all your purchases, so you need no codes.',
+    'Eight words open all your purchases, so you need no codes. They work only in this preview and in this browser.',
+  ],
 ] as const;
 
 function changePage(page: string): string {

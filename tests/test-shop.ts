@@ -102,6 +102,17 @@ export type TrackingResult = {
   parcel: Parcel | null;
 };
 
+/** The list of an account. */
+export type PurchasesResult = {
+  purchases: {
+    purchase_code: string;
+    items: { product_name: string; quantity: number }[];
+    total_euro_cents: number;
+    paid_at_label: string | null;
+  }[];
+  next_step: string;
+};
+
 /** Either the result of a tool, or the message the buyer sees when it is refused. */
 type Attempt<Result> = { result: Result; refusal?: undefined } | { result?: undefined; refusal: string };
 
@@ -232,7 +243,10 @@ export async function stockOf(shop: TestShop, productId: string): Promise<number
   return (await shop.db.query('SELECT stock FROM products WHERE id = $1', [productId])).rows[0].stock;
 }
 
-export async function countRows(shop: TestShop, table: 'orders' | 'order_items' | 'payments' | 'booked_times'): Promise<number> {
+export async function countRows(
+  shop: TestShop,
+  table: 'carts' | 'orders' | 'order_items' | 'payments' | 'booked_times' | 'account_purchases',
+): Promise<number> {
   return (await shop.db.query(`SELECT 1 FROM ${table}`)).rows.length;
 }
 
@@ -284,11 +298,11 @@ export async function callAtOnce<Result>(
   return Promise.all(attempts);
 }
 
-type LockableRow = { table: 'carts'; code: string } | { table: 'products'; id: string };
+type LockableRow = { table: 'carts'; code: string } | { table: 'products' | 'accounts'; id: string };
 
 /** Runs the steps while one row is locked. Every request that needs the row waits until they are done. */
 export async function whileLocked<Result>(db: Pool, row: LockableRow, steps: () => Promise<Result>): Promise<Result> {
-  const [column, value] = row.table === 'products' ? ['id', row.id] : ['code', row.code];
+  const [column, value] = row.table === 'carts' ? ['code', row.code] : ['id', row.id];
   const lock = await db.connect();
   try {
     await lock.query('BEGIN');

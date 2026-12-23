@@ -14,6 +14,7 @@ import {
   type OrderResult,
   paymentFor,
   placeOrder,
+  type PurchasesResult,
   testNow,
   toolCallsOf,
   type TrackingResult,
@@ -58,6 +59,30 @@ test('the shop works on the database of the preview: a mixed purchase, refusals 
   // This payment takes the notebooks and is recorded, and only then finds that the time of the class is taken.
   assert.match(await shop.callAndFail('pay_order', paymentFor(tooLate)), /taken by another buyer/);
   assert.deepEqual(await readStockAndPayments(), { stock: 23, payments: '1' });
+});
+
+test('an account works on the database of the preview: words, purchases, new words and refusals', async (t) => {
+  const shop = toolCallsOf((await openShopOnPglite(await openDatabase(t), 0, () => testNow)).client);
+  const createAccount = async () => (await shop.call<{ account_words: string }>('create_account')).account_words;
+  const [old_words, new_words] = [await createAccount(), await createAccount()];
+  assert.match(old_words, /^([a-z]+ ){7}[a-z]+$/);
+
+  const order = await placeOrder(shop, { [ebookId]: 1, [notebookId]: 2 });
+  await shop.call('pay_order', paymentFor(order));
+  const { purchase_code } = await shop.call<OrderResult>('create_cart', { account_words: old_words });
+  await shop.call('set_time', { purchase_code, product_id: classId, start: classStart });
+  const saved = await shop.call<PurchasesResult>('save_purchase', { account_words: old_words, purchase_code: order.purchase_code });
+  assert.deepEqual(
+    saved.purchases.map((purchase) => [purchase.purchase_code, purchase.total_euro_cents, purchase.paid_at_label !== null]),
+    [[purchase_code, 2800, false], [order.purchase_code, 490 + 2 * 650, true]],
+  );
+
+  const replacement = { old_words, new_words };
+  const replaced = await shop.call<PurchasesResult>('replace_words', replacement);
+  assert.deepEqual(replaced.purchases, saved.purchases);
+  assert.deepEqual(await shop.call('replace_words', replacement), replaced);
+  assert.deepEqual(await shop.call('get_purchases', { account_words: new_words }), saved);
+  assert.match(await shop.callAndFail('create_cart', { account_words: old_words }), /do not open an account/);
 });
 
 test('orders that a browser stored before payment IDs existed each get one of their own', async (t) => {
@@ -125,6 +150,7 @@ async function openPage(t: TestContext, page: string, { otherTabHasLock }: { oth
     localStorage: {
       getItem: (key: string) => saved.get(key) ?? null,
       setItem: (key: string, value: string) => saved.set(key, value),
+      removeItem: (key: string) => saved.delete(key),
     },
     navigator: { locks },
     fetch: async (name: string) => new Response(await readFile(new URL(name, import.meta.resolve('@electric-sql/pglite')))),
@@ -145,9 +171,11 @@ test('without storage the preview opens an empty shop, but never in place of a s
   assert.equal(notes.at(-1), 'Preview');
 
   saved.clear();
+  saved.set('purchase', '{"code":"purchase_of_a_shop_that_is_gone"}');
   assert.ok((await findProducts()).payload.products.length > 0);
   assert.equal(notes.at(-1), 'Preview: forgets all on reload');
-  assert.equal(saved.size, 0, 'this shop is not stored');
+  assert.equal(saved.size, 0, 'this shop is not stored, and no code or words of it stay behind');
+  assert.equal(globalThis.localStorage, undefined, 'so the page finds that nothing is kept here, and says so');
   assert.ok(!notes.includes('Preview: waiting for another tab'));
 });
 

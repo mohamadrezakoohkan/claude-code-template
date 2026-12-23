@@ -58,6 +58,19 @@ function hasStoredShop(): boolean {
   }
 }
 
+/**
+ * A shop that is not stored is gone after a reload, and its codes and words open nothing any more. So the page may not
+ * keep them either: without localStorage it says by itself that nothing is remembered.
+ */
+function keepNothingInPage(): void {
+  try {
+    for (const name of ['purchase', 'account']) localStorage.removeItem(name);
+  } catch {
+    // Not every browser allows it.
+  }
+  Object.defineProperty(globalThis, 'localStorage', { value: undefined, configurable: true });
+}
+
 async function loadDatabaseProgram() {
   let bytesLoaded = 0;
   const inMegabytes = (bytes: number) => Math.round(bytes / 1e6);
@@ -104,6 +117,7 @@ async function openShop(): Promise<Client> {
   // In an empty shop no purchase code works, so the page would forget the code of a purchase that is still stored.
   if (hasStoredShop()) throw new Error('This browser has a stored shop, but it does not open now');
   const { client } = await openShopOnPglite(await PGlite.create('memory://', program));
+  keepNothingInPage();
   showNote('Preview: forgets all on reload');
   return client;
 }

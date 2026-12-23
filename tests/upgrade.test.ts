@@ -15,6 +15,7 @@ import {
   type OrderResult,
   paymentFor,
   placeOrder,
+  type PurchasesResult,
   stockOf,
   type TimesResult,
   type TrackingResult,
@@ -208,6 +209,25 @@ test('a payment that an older version of the shop records after the upgrade gets
   assert.deepEqual(items.map((item) => [item.product_id, item.status]), [[ebookId, 'ready_to_download']]);
 });
 
+test('purchases from before accounts can be put in one, and so can those of an older version that still runs', async (t) => {
+  const shop = await openTestShop(t, { prepareDatabase: useFourthVersion });
+  // This is how the versions before accounts make a cart.
+  await shop.db.query(`INSERT INTO carts (code) VALUES ('made later')`);
+  await shop.call('set_quantity', { purchase_code: 'made later', product_id: ebookId, quantity: 1 });
+
+  const { account_words } = await shop.call<{ account_words: string }>('create_account');
+  for (const purchase_code of ['paid', 'filled', 'made later']) await shop.call('save_purchase', { account_words, purchase_code });
+  const { purchases } = await shop.call<PurchasesResult>('get_purchases', { account_words });
+  assert.deepEqual(
+    purchases.map((purchase) => [purchase.purchase_code, purchase.items.length, purchase.total_euro_cents, purchase.paid_at_label]),
+    [
+      ['made later', 1, 490, null],
+      ['paid', 3, 7690, 'Tuesday 1 December 2026, 13:00:00, Madrid time (UTC+1)'],
+      ['filled', 3, 7690, null],
+    ],
+  );
+});
+
 test('a shop from before services keeps its data and also sells services, in old carts too', async (t) => {
   const shop = await openTestShop(t, { prepareDatabase: useThirdVersion });
   assert.equal(await stockOf(shop, oldTinId), 20);
@@ -324,7 +344,7 @@ test('a paid order from before keeps its names, prices and file, and the page sh
   const callTool = async (_server: string, tool: string, input: unknown) => ({
     payload: await shop.call(tool, input as Record<string, unknown>),
   });
-  const screen = await openPage(page, callTool, { code: purchase_code, previousCode: null });
+  const screen = await openPage(page, callTool, { code: purchase_code, earlierCodes: [] });
   assert.match(screen.text(), /Sewing Tin/);
   for (const type of ['digital', 'physical', 'service']) {
     assert.ok(screen.document.body.find((part) => part.getAttribute('href') === `#drawing-of-${type}`), type);

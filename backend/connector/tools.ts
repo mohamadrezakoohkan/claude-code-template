@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import type { Pool } from 'pg';
 import * as z from 'zod';
+import { createAccount, createCartInAccount, replaceWords, savePurchase } from '../accounts/accounts.ts';
 import { BuyerError } from '../buyer-error.ts';
 import { createCart, setQuantity, setTime } from '../cart/cart.ts';
 import { findProducts } from '../catalog/products.ts';
@@ -32,7 +33,8 @@ Nothing is reserved until it is paid: another buyer can still take the last prod
 Every time has a label in words, on the clock of the shop: show it to the buyer unchanged.
 Before filling the cart, tell the buyer: ${results.notices.join(' ')}
 Before paying, tell the buyer the total.
-No account, name or email is needed. The purchase_code is the only key to the cart and its order: share it only with the buyer. The payment_id can be shared, but first tell the buyer what it shows.
+No name, email or account is needed. The purchase_code opens the cart and its order: share it only with the buyer. The payment_id can be shared, but first tell the buyer what it shows.
+An account is optional: eight words that open every purchase in it. Call create_account only when the buyer asks for one. With its words, create_cart puts a new purchase in the account, save_purchase adds an earlier one, and get_purchases lists them all. replace_words gives the account new words. Whoever has the words has everything in it: share them only with the buyer.
 All prices are in whole euro cents: 490 means €4.90.`;
 
 // PostgreSQL refuses text with a NUL character. No code or product_id contains the character that replaces it
@@ -46,6 +48,7 @@ const buyerText = (description: string) =>
 // When a field is missing, the SDK shows the buyer its name and then the error given here, which says where to
 // find the value. Without one, the buyer reads "expected string, received undefined".
 const purchaseCode = buyerText('The private code from create_cart');
+const accountWords = buyerText('The eight words of the account, in their order, with spaces between them');
 const paymentId = buyerText('The payment_id that pay_order and get_order show, such as PAY-7K3M-9QTX-2BHD-W5RN');
 const productId = buyerText('The product_id from find_products');
 const serviceStart = 'The start of a free time from find_times, unchanged, such as 2027-01-04T15:00:00+01:00';
@@ -95,12 +98,19 @@ export function createShopTools(db: Pool, shopUrl: string | undefined, secondsUn
       title: 'Create a cart',
       description:
         'Start a new, empty cart. Returns its private purchase_code, which every next step needs. ' +
-        'Tell the buyer to save it: it opens the cart and its order, and it cannot be recovered.',
-      inputSchema: toolInput({}),
+        'Tell the buyer to save it: it opens the cart and its order, and without an account it cannot be recovered.',
+      inputSchema: toolInput({
+        account_words: accountWords.optional().describe('When the buyer has an account: its eight words. The purchase then goes in it'),
+      }),
       outputSchema: results.cartResult,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    () => answer(async () => describeCart(await createCart(db))),
+    ({ account_words }) =>
+      answer(async () => {
+        if (account_words === undefined) return describeCart(await createCart(db));
+        const cart = await describeCart(await createCartInAccount(db, account_words));
+        return { ...cart, next_step: `This purchase is in the account: the words open it too. ${results.howToFillCart}` };
+      }),
   );
 
   server.registerTool(
@@ -299,6 +309,82 @@ export function createShopTools(db: Pool, shopUrl: string | undefined, secondsUn
       answer(async () => {
         await collectParcel(db, purchase_code, secondsUntilReady);
         return describeOrder(purchase_code);
+      }),
+  );
+
+  server.registerTool(
+    'create_account',
+    {
+      title: 'Create an account',
+      description:
+        'Make a new, empty account: eight words, picked by the shop, that open every purchase in it. ' +
+        'Only when the buyer asks for an account or for new words, or wants the old words to stop working. Nobody needs one to buy.',
+      inputSchema: toolInput({}),
+      outputSchema: results.accountResult,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    () =>
+      answer(async () => ({
+        account_words: await createAccount(db),
+        next_step:
+          'Let the buyer write these words down now, in this order. The shop cannot show them again, and whoever has them has ' +
+          'every purchase in the account. Then call create_cart with them for a new purchase, or save_purchase for an earlier one. ' +
+          'If the buyer already had words, call replace_words instead, once the buyer says that the new ones are saved.',
+      })),
+  );
+
+  server.registerTool(
+    'save_purchase',
+    {
+      title: 'Save a purchase in an account',
+      description:
+        'Put a purchase in the account, and see everything in it. The purchase_code keeps working, ' +
+        'and any other account that has the purchase keeps it. Repeating this changes nothing.',
+      inputSchema: toolInput({ account_words: accountWords, purchase_code: purchaseCode }),
+      outputSchema: results.purchasesResult,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    ({ account_words, purchase_code }) =>
+      answer(async () => {
+        await savePurchase(db, account_words, purchase_code);
+        return results.describePurchases(db, account_words);
+      }),
+  );
+
+  server.registerTool(
+    'get_purchases',
+    {
+      title: 'See the purchases in an account',
+      description: 'List every purchase in the account, paid or not, with the purchase_code that opens it.',
+      inputSchema: toolInput({ account_words: accountWords }),
+      outputSchema: results.purchasesResult,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ account_words }) => answer(() => results.describePurchases(db, account_words)),
+  );
+
+  server.registerTool(
+    'replace_words',
+    {
+      title: 'Replace the words of an account',
+      description:
+        'Move every purchase to the account of the new words. The old words then never open anything again. ' +
+        'First call create_account for the new words, and wait until the buyer says that they are saved. ' +
+        'A new purchase waits until this is done: the old words would show its code. ' +
+        'Purchase codes stay the same and keep working. Repeating this changes nothing.',
+      inputSchema: toolInput({
+        old_words: buyerText('The eight words that stop working'),
+        new_words: buyerText('The eight words from create_account that take their place'),
+      }),
+      outputSchema: results.purchasesResult,
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    ({ old_words, new_words }) =>
+      answer(async () => {
+        await replaceWords(db, old_words, new_words);
+        const list = await results.describePurchases(db, new_words);
+        const warning = 'Tell the buyer: whoever had them may have copied purchase codes, and those still work.';
+        return { ...list, next_step: `The old words no longer open anything. ${warning} ${list.next_step}` };
       }),
   );
 

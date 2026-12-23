@@ -56,6 +56,7 @@ test('every tool answers every wrong code with the same words', async (t) => {
     get_order: {},
     get_file: { product_id: ebookId },
     collect_parcel: {},
+    save_purchase: { account_words: (await shop.call<{ account_words: string }>('create_account')).account_words },
   };
 
   const { tools } = await shop.client.listTools();

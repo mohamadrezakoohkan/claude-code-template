@@ -1,6 +1,7 @@
 import type { ToolErrorResult } from '@modelcontextprotocol/server';
 import type { Pool } from 'pg';
 import * as z from 'zod';
+import { getPurchases } from '../accounts/accounts.ts';
 import type { BuyerError } from '../buyer-error.ts';
 import { type Cart, getCart, type Item } from '../cart/cart.ts';
 import { listFiles } from '../delivery/digital-files.ts';
@@ -17,7 +18,7 @@ import { downloadLink } from './downloads.ts';
 export const notices = [
   'Tax and delivery are included in the prices.',
   'An order cannot be cancelled once it is paid.',
-  'A lost purchase code cannot be recovered.',
+  'Without an account, a lost purchase code cannot be recovered.',
 ];
 
 // Every agent pays for reading these schemas. z.int() and z.iso.datetime() would add the largest possible number
@@ -32,7 +33,7 @@ const timeLabel = z.string().describe('The same time in words. Show it to the bu
 const nextStep = z.string().describe('What to do next');
 const purchaseCode = z
   .string()
-  .describe('The private code of this purchase. Tell the buyer to save it: it cannot be recovered');
+  .describe('The private code of this purchase. Tell the buyer to save it: without an account it cannot be recovered');
 const productType = z
   .enum(['digital', 'physical', 'service'])
   .describe(
@@ -177,6 +178,25 @@ export const fileResult = z.object({
   content: z.string().describe('The complete text of the file'),
 });
 
+export const accountResult = z.object({
+  account_words: z.string().describe('The eight words, in their order. Only this answer ever shows them'),
+  next_step: nextStep,
+});
+
+export const purchasesResult = z.object({
+  purchases: z
+    .array(
+      z.object({
+        purchase_code: z.string().describe('Opens this purchase, with the other tools'),
+        items: z.array(z.object({ product_name: z.string(), quantity: wholeNumber })),
+        total_euro_cents: euroCents.describe('What was paid, or what the cart costs today, in whole euro cents'),
+        paid_at_label: z.string().nullable().describe('When it was paid, in words. Show it to the buyer unchanged. null when it is not paid'),
+      }),
+    )
+    .describe('Newest first. A purchase with nothing in it is left out'),
+  next_step: nextStep,
+});
+
 export async function describeTimes(db: Pool, product_id: string, now: Clock): Promise<z.infer<typeof timesResult>> {
   const { product_name, place, times, last_day_shown } = await findFreeTimes(db, product_id, now);
   return {
@@ -209,12 +229,13 @@ export async function describeCart(db: Pool, purchase_code: string): Promise<z.i
   };
 }
 
+export const howToFillCart =
+  'To fill the cart, call set_quantity with the purchase_code and a product_id from find_products. ' +
+  'For a service, call find_times and set_time instead.';
+
 function nextStepOfCart(cart: Cart): string {
   if (cart.items.length === 0) {
-    return (
-      'Save the purchase_code now: it is the only key to this cart and its order, and it cannot be recovered. ' +
-      'Then call set_quantity with it and a product_id from find_products. For a service, call find_times and set_time instead.'
-    );
+    return `Save the purchase_code now: it opens this cart and its order, and without an account it cannot be recovered. ${howToFillCart}`;
   }
   const checkout = needsPickupPoint(cart.items)
     ? 'Call checkout with this purchase_code and a pickup_point_id from pickup_points'
@@ -306,6 +327,18 @@ export async function describeTracking(
     })),
     pickup_point: describePickupPoint(order),
     parcel: describeParcel(parcel),
+  };
+}
+
+/** Lists what is in the account that these words open. */
+export async function describePurchases(db: Pool, accountWords: string): Promise<z.infer<typeof purchasesResult>> {
+  const purchases = await getPurchases(db, accountWords);
+  return {
+    purchases: purchases.map(({ paid_at, ...purchase }) => ({ ...purchase, paid_at_label: paid_at && labelOfMoment(paid_at) })),
+    next_step:
+      purchases.length > 0
+        ? 'To go on with a purchase, use its purchase_code: get_order shows a paid one, and get_cart any other.'
+        : 'Nothing is in this account yet. create_cart with account_words starts a purchase in it, and save_purchase adds an earlier one.',
   };
 }
 

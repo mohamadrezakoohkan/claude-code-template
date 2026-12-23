@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Online Shop</title>
-<meta name="claude:search" content="The page of the online shop. Here a buyer finds physical products, digital products and services, puts any mix in a cart, pays a simulated payment, and receives everything in the page. It also shows how far a paid order is with its payment ID, opens an earlier purchase with its code, and says how to shop with an AI agent. It is light and quiet, and starts with four doors, one for each type of product and one for everything. Also known as: online shop, shop page.">
+<meta name="claude:search" content="The page of the online shop. Here a buyer finds physical products, digital products and services, puts any mix in a cart, pays a simulated payment, and receives everything in the page. It also shows how far a paid order is with its payment ID, opens earlier purchases with eight words or a code, and says how to shop with an AI agent. It is light and quiet, and starts with four doors, one for each type of product and one for everything. Also known as: online shop, shop page.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!--
   This page holds no shop rules. It shows what the shop answers, and calls the tools of the shop for everything
@@ -112,15 +112,16 @@
 
   /* Choices and fields */
   .field { display: grid; gap: var(--space-4); }
-  .field:has([type='text']) { flex: 1 1 300px; }
+  .field:has([type='text'], textarea) { flex: 1 1 300px; }
   .field label, legend { font: var(--emphasized); }
-  .field input {
+  .field input, .field textarea {
     width: 100%; min-height: var(--touch); padding: var(--space-8) var(--space-16);
     border: 1px solid var(--strong-border); border-radius: var(--control-corner);
     background: var(--surface); color: var(--text); font: var(--body);
   }
   .field input[type='number'] { width: 96px; font-variant-numeric: tabular-nums; }
-  .field input[aria-invalid] { border-color: var(--problem-text); }
+  .field textarea { display: block; resize: vertical; }
+  .field [aria-invalid] { border-color: var(--problem-text); }
   .field-and-button { width: 100%; display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-8); }
   .options { display: grid; gap: var(--space-8); margin-top: var(--space-8); }
   .option {
@@ -159,6 +160,10 @@
   .problem { background: var(--problem-surface); color: var(--problem-text); }
   .notices { display: grid; gap: var(--space-4); padding-left: var(--space-16); list-style: disc; }
   .file { display: grid; gap: var(--space-16); margin-top: var(--space-24); padding-top: var(--space-24); border-top: 1px solid var(--border); }
+  /* 40% makes two in a row, and 22% makes four. 6em is room for the longest word, so enlarged text makes fewer. */
+  .words { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(6em, 40%), 1fr)); gap: var(--space-8); width: 100%; padding-bottom: var(--space-8); list-style: none; font: var(--heading); }
+  .words > li { display: flex; align-items: baseline; gap: var(--space-8); }
+  .words > li > .caption { flex: none; }
   code { font: var(--code); overflow-wrap: anywhere; user-select: all; }
   #code-panel > div {
     display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-8) var(--space-24);
@@ -227,6 +232,7 @@
     .door > .door-text { padding: var(--space-24) var(--space-8) var(--space-24) var(--space-24); }
     .door > .icon { margin: 26px var(--space-24) 0 0; } /* level with the name */
     .products { grid-template-columns: repeat(2, 1fr); }
+    .words { grid-template-columns: repeat(auto-fill, minmax(max(6em, 22%), 1fr)); }
     .with-summary { grid-template-columns: 3fr 2fr; }
     .day { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-24); }
   }
@@ -330,7 +336,7 @@
     <symbol id="icon-track" viewBox="0 0 120 120">
       <path class="door-icon-surface" d="M60 108C40 82 26 66 26 48a34 34 0 0 1 68 0c0 18-14 34-34 60z"/><circle cx="60" cy="48" r="12"/>
     </symbol>
-    <symbol id="icon-earlier" viewBox="0 0 120 120">
+    <symbol id="icon-purchases" viewBox="0 0 120 120">
       <circle cx="60" cy="60" r="42"/><path d="M60 34v28l18 12"/>
     </symbol>
     <symbol id="icon-agent" viewBox="0 0 120 120">
@@ -360,9 +366,12 @@ const server = 'host:online-shop';
 
 /** Everything the page knows. Only the shop decides what is in products, times and the purchase. */
 const state = {
-  view: 'waiting', // or landing, products, track, earlier, agent, times, cart, payment, receive
+  view: 'waiting', // or landing, products, track, purchases, words, agent, times, cart, payment, receive
   purchase: emptyPurchase(),
-  previousCode: null, // of the purchase that was open before this one, so that it is not lost by accident
+  account: null, // the account of this browser, as this tab last saw it. "The account" below says what is in it
+  list: null, // the purchases in the account, until the shop has given them
+  listRead: null, // the newest question for that list, while it waits
+  listProblem: null, // why the list is not there
   products: null, // until the shop has given them
   productReads: 0, // how often the page has asked for the products
   productsFromRead: 0, // which of those reads gave the products above
@@ -413,8 +422,10 @@ async function call(tool, input) {
     mcp ??= (await window.claude?.use('mcp')) ?? null;
     if (!mcp) throw { code: 'no_capability' };
     if (state.isClosedForGood) return null; // which never comes in: see the end
+    const seen = keptNow();
     // Never from the cache of the Claude app: stock, times and orders must be as they are now.
     const result = await mcp.callTool(server, tool, input, { cache: false });
+    for (const one of seen) ours.add(one); // Claude served this person after that look, so this is theirs
     return result.payload;
   } catch (error) {
     if (explain(error).isFinal) closeForGood(error);
@@ -429,8 +440,9 @@ function closeForGood(error) {
   state.isClosedForGood = true;
   // An answer that came in just before this may still be on its way to the screen. The timer lets it finish first.
   setTimeout(() => {
-    Object.assign(state, { view: 'waiting', purchase: emptyPurchase(), previousCode: null, times: null, tracked: null, typed: {}, busyButton: null });
-    saveCodes();
+    Object.assign(state, { view: 'waiting', purchase: emptyPurchase(), times: null, tracked: null, typed: {}, busyButton: null });
+    Object.assign(state, { account: null, list: null, listRead: null, listProblem: null });
+    forgetPerson();
     showProblem(error);
     render();
   });
@@ -468,6 +480,7 @@ function refusalIn(error) {
 const notHere = { title: 'The shop cannot be reached from here', text: 'This page cannot use the shop in this place.', closesShop: true, showsSteps: true };
 const notConnected = { title: 'The shop is not connected', text: 'The Claude app cannot find the shop on this computer.', closesShop: true, showsSteps: true };
 const notAllowed = { title: 'The shop needs your permission', text: 'Claude asks you before this page may use the shop, and this time it was not allowed. Nothing was changed. Press the button again to be asked again.' };
+const accountFails = { title: 'The account does not work', text: 'The account does not work right now. Wait a moment, then try again. You can buy without it.', isUnclear: true };
 const wrongQuestion = { title: 'This page made a mistake', text: 'This page asked the shop in a wrong way. Nothing was changed.' };
 
 /**
@@ -504,8 +517,14 @@ function explain(error) {
   const refusal = refusalIn(error);
   if (refusal !== undefined) return { title: 'The shop refused this', text: refusal };
   const explanation = explanations[error.code] ?? explanations.upstream_error;
+  if (error.isAboutAccount && canBeTheAccount(explanation)) return accountFails;
   // The Claude app writes the message of this one for the buyer.
   return error.code === 'held_export' && error.message ? { ...explanation, text: error.message } : explanation;
+}
+
+/** Whether this failure can be of the account alone. A shop from before accounts, for example, does not know its tools. */
+function canBeTheAccount(explanation) {
+  return explanation.isUnclear || explanation === wrongQuestion;
 }
 
 /**
@@ -539,12 +558,14 @@ async function run(buttonId, work, place = buttonId) {
   if (failure) await showFailure(failure, failure.place ?? place);
   else state.problem = null; // the shop answers, so it can be reached
   state.busyButton = null;
+  noticeAccount(); // another tab may have signed in or out while this button was busy
   render();
 }
 
 /**
- * Does work that no button waits for, so the buyer goes on meanwhile. That it fails is only shown when products are
- * missing, and when nothing newer tells how the shop is: later work without a button, or a button that got an answer.
+ * Does work that no button waits for, so the buyer goes on meanwhile. That it fails is only shown when products or the
+ * list of the account are missing, and when nothing newer tells how the shop is: later work without a button, or a
+ * button that got an answer.
  */
 async function runByItself(work) {
   state.workByItself = work;
@@ -556,9 +577,11 @@ async function runByItself(work) {
     await work();
   } catch (error) {
     if (error instanceof Error) console.error(error); // a mistake in this page
-    const isMissed = state.workByItself === work && (state.products === null || state.view === 'waiting');
-    if (isMissed) showProblem(error, true);
-    else console.warn('The products may be out of date:', error); // the next click shows what is wrong
+    const isListMissing = state.view === 'purchases' && isSignedIn() && state.list === null;
+    const isNewest = state.workByItself === work;
+    if (state.view === 'waiting' || (isNewest && (state.products === null || isListMissing))) showProblem(error, true);
+    // The next click shows what is wrong. The rest of the error stays out of the console, because it may hold the words.
+    else console.warn('What is on screen may be out of date:', error.code, error.message);
   }
   clearTimeout(slowTimer);
   state.slowWork.delete(work);
@@ -615,7 +638,7 @@ async function readAgain() {
   await readProducts();
   if (code) takePurchase(purchase, await readPurchase(code));
   state.problem = null; // the shop answers, so it can be reached
-  if (state.purchase !== purchase) return;
+  if (state.purchase !== purchase && state.view !== 'waiting') return;
   if (!fits(state.view)) state.view = viewToContinue();
 }
 
@@ -666,18 +689,26 @@ function takeCart(purchase, cart) {
 /** Whether the purchase, as it is now, can be shown in this view. */
 function fits(view) {
   const { order } = state.purchase;
+  if (view === 'words') return Boolean(state.account?.wordsToSave);
   if (order?.status === 'paid') return view === 'receive';
   if (view === 'payment') return order !== null && !order.cart_has_changed;
   if (view === 'times') return state.times !== null;
-  return ['landing', 'products', 'track', 'earlier', 'agent', 'cart'].includes(view);
+  return ['landing', 'products', 'track', 'purchases', 'agent', 'cart'].includes(view);
 }
 
 /** Where a buyer who comes back continues. Without a purchase in progress, that is the landing page. */
 function viewToContinue() {
   const { cart, order } = state.purchase;
+  if (isUnread()) return 'waiting';
   if (fits('receive')) return 'receive';
   if (fits('payment')) return 'payment';
   return cart?.items.length > 0 || order ? 'cart' : 'landing';
+}
+
+/** Whether the page has only the code of the purchase, because the shop has not answered yet. */
+function isUnread() {
+  const { code, cart, order } = state.purchase;
+  return code !== null && cart === null && order === null;
 }
 
 /** The code to show and to keep. */
@@ -685,29 +716,64 @@ function codeOf(purchase) {
   return purchase.isStarted ? purchase.code : null;
 }
 
-/** Remembers the codes on this device. That is only a convenience, and not every browser allows it. */
-function saveCodes() {
-  try {
-    localStorage.setItem('purchase', JSON.stringify({ code: codeOf(state.purchase), previousCode: state.previousCode }));
-  } catch {
-    // The buyer has the code: the page asks to save it.
-  }
+/**
+ * The codes that this browser remembers: of the purchase that is open, and of every earlier one, the newest last. That
+ * is only a convenience: the page asks the buyer to save each code.
+ */
+function recallCodes() {
+  const { code = null, earlierCodes, previousCode } = recall('purchase') ?? {};
+  // The page from before the account remembered only one earlier purchase, as previousCode.
+  return { code, earlierCodes: earlierCodes ?? (previousCode ? [previousCode] : []) };
 }
 
-function recallCodes() {
-  try {
-    return JSON.parse(localStorage.getItem('purchase')) ?? {};
-  } catch {
-    return {};
-  }
+/** The codes of all purchases of this browser. */
+function codesInBrowser() {
+  const { code, earlierCodes } = recallCodes();
+  return [...new Set([...earlierCodes, code, codeToKeep()])].filter(Boolean);
+}
+
+/** The code of the purchase that is open, unless another tab signed out. Then it leaves this tab after the busy button. */
+function codeToKeep() {
+  const isLeaving = isInAccount(state.purchase.code) && recall('account')?.signIn !== state.account.signIn;
+  return isLeaving ? null : codeOf(state.purchase);
+}
+
+/** Remembers the purchase that is open. The one that was open before it, here or in another tab, is an earlier one now. */
+function saveCodes() {
+  const code = codeToKeep();
+  if (code) ours.add(code);
+  remember('purchase', { code, earlierCodes: codesInBrowser().filter((earlier) => earlier !== code) });
+}
+
+/** Takes these codes out of the browser, because the account that has them leaves it, or the person. */
+function dropCodes(codes) {
+  const { code, earlierCodes } = recallCodes();
+  const isDropped = (code) => codes.includes(code);
+  remember('purchase', { code: isDropped(code) ? null : code, earlierCodes: earlierCodes.filter((code) => !isDropped(code)) });
 }
 
 /** Makes the cart when the buyer first puts something in it. */
 async function needCart(purchase) {
   if (purchase.code) return;
-  const cart = await change('create_cart');
+  const cart = await createCart();
   purchase.code = cart.purchase_code;
   takeCart(purchase, cart);
+}
+
+/** Makes a cart in the account. Buying never depends on that: when the account does not work, the cart is made without. */
+async function createCart() {
+  const account = recall('account');
+  if (!account?.words) return change('create_cart');
+  try {
+    const cart = await change('create_cart', { account_words: account.words });
+    changeAccount(account.signIn, withCodes([cart.purchase_code]));
+    return cart;
+  } catch (error) {
+    const isRefused = refusalIn(error) !== undefined; // the words are the only thing here that the shop can refuse
+    if (!isRefused && !canBeTheAccount(explain(error))) throw error;
+    if (isRefused) forgetWords(account.words);
+    return change('create_cart');
+  }
 }
 
 function itemInCart(productId) {
@@ -844,10 +910,10 @@ function pressOpenPurchase() {
 async function openPurchase(code) {
   const purchase = { ...emptyPurchase(), code, isStarted: true };
   takePurchase(purchase, await readPurchase(code));
-  if (codeOf(state.purchase) !== code) state.previousCode = codeOf(state.purchase) ?? state.previousCode;
   Object.assign(state, { purchase, typed: {} });
   saveCodes();
   state.view = viewToContinue();
+  if (isSignedIn() && !isInAccount(code)) runByItself(readList); // which first puts this purchase in the account
 }
 
 function pressTrack() {
@@ -885,10 +951,342 @@ function outsideParcel(items) {
   return [...files, ...items.filter((item) => item.type !== 'physical' && item.type !== 'digital')];
 }
 
-function startNewPurchase() {
-  Object.assign(state, { purchase: emptyPurchase(), previousCode: codeOf(state.purchase) });
+function closePurchase() {
+  state.purchase = emptyPurchase();
   saveCodes();
+}
+
+function startNewPurchase() {
+  closePurchase();
   goTo('landing');
+}
+
+// ---------------------------------------------------------------- What this browser keeps, for all its tabs
+
+function readBrowser(name) {
+  try {
+    return JSON.parse(localStorage.getItem(name));
+  } catch {
+    return null; // this browser keeps nothing
+  }
+}
+
+// What this tab could not write, because the browser is full or keeps nothing. It counts in this tab until the page
+// closes, or until another tab writes there.
+const unwritten = new Map();
+
+function recall(name) {
+  return unwritten.has(name) ? unwritten.get(name) : readBrowser(name);
+}
+
+function remember(name, value) {
+  try {
+    localStorage.setItem(name, JSON.stringify(value));
+    unwritten.delete(name);
+  } catch {
+    unwritten.set(name, value);
+  }
+}
+
+/** The purchase codes and the sign-in that the browser keeps now. */
+function keptNow() {
+  const { code, earlierCodes } = recallCodes();
+  return [code, ...earlierCodes, recall('account')?.signIn].filter(Boolean);
+}
+
+// The purchase codes and sign-ins that are known to be of the person of this tab. Any other may be of the next person.
+const ours = new Set(keptNow());
+
+/** Takes what is ours out of the browser. What the next person has put there stays. */
+function forgetPerson() {
+  dropCodes([...ours]);
+  if (ours.has(recall('account')?.signIn)) remember('account', null);
+}
+
+// ---------------------------------------------------------------- The account
+
+/*
+ * An account is optional: eight words that open every purchase in it. The browser keeps it under "account", and a tab
+ * looks there each time it uses the words, because another tab may have changed them:
+ *   signIn         which sign-in this is. New words keep it, and signing in again gives another one
+ *   words          null once they stopped working
+ *   wordsToSave    what the buyer still has to write down. First words are the same as "words", and new words are not
+ *   isReplacing    whether the shop was asked to put the new words in place of the old ones, and may have done so
+ *   buyerHasWords  whether the buyer said "I saved them", or typed the words to sign in
+ *   codes          of the purchases that are known to be in it. Only these leave the browser together with it
+ */
+
+const wordsStopped = 'This browser is signed out: its words do not open an account any more. Sign in with your newest words.';
+
+function isSignedIn() {
+  return Boolean(state.account?.words);
+}
+
+/** Whether this purchase is known to be in the account. */
+function isInAccount(code) {
+  return state.account?.codes.includes(code) ?? false;
+}
+
+/** Whether the browser itself has the words of this account, so also after this page closes. */
+function isAccountKept() {
+  return readBrowser('account')?.words === state.account.words;
+}
+
+/**
+ * Changes what is known about the account of this sign-in. When another tab has left it, the browser has forgotten it.
+ * Then only this tab still knows it, until noticeAccount().
+ */
+function changeAccount(signIn, change) {
+  const kept = recall('account');
+  const isKept = kept?.signIn === signIn;
+  const account = isKept ? kept : state.account;
+  if (!account || account.signIn !== signIn) return;
+  const changed = { ...account, ...change(account) };
+  if (isKept) remember('account', changed);
+  if (state.account?.signIn === signIn) state.account = changed;
+}
+
+function withCodes(codes) {
+  return (account) => ({ codes: [...new Set([...account.codes, ...codes])] });
+}
+
+/**
+ * Looks what other tabs did with the account. When one of them left it, its purchases leave this tab too. But not while
+ * a button is busy: run() looks again once it is done.
+ */
+function noticeAccount() {
+  if (state.isClosedForGood) return;
+  const before = state.account;
+  const account = recall('account');
+  const isLeft = before !== null && account?.signIn !== before.signIn;
+  if (isLeft && state.busyButton) return;
+  state.account = account;
+  if (isLeft) leaveAccount(before.codes);
+
+  let needsList = state.list === null;
+  if (state.view === 'purchases' && fits('words')) state.view = 'words';
+  if (state.view === 'words' && !fits('words')) {
+    state.view = viewAfterWords();
+    needsList = true; // the other tab may have more in it
+  }
+  if (state.view !== 'waiting' && !fits(state.view)) state.view = viewToContinue();
+  if (state.view !== 'purchases' || !isSignedIn() || state.listRead || state.listProblem || state.problem) return;
+  if (needsList) runByItself(readList);
+}
+
+/**
+ * The account with these codes left the browser. The purchase that is open here goes with it, unless the browser still
+ * has its code: then it is of the next person, and only the person before has left.
+ */
+function leaveAccount(codes) {
+  const { code } = state.purchase;
+  Object.assign(state, { typed: {}, list: null, listRead: null, listProblem: null });
+  if (!codes.includes(code) || keptNow().includes(code)) return;
+  state.purchase = emptyPurchase();
+  clearMessage();
+}
+
+/**
+ * Work for the account. All of it is safe to do again: a new account that nobody knows harms nobody, and saving or
+ * replacing twice is the same as once. So when it fails there is nothing to look up, and the buyer can press again.
+ */
+function forAccount(work) {
+  return async () => {
+    try {
+      return await work();
+    } catch (error) {
+      if (error instanceof Error) throw error; // a mistake in this page
+      throw { ...error, isChange: false, isAboutAccount: true };
+    }
+  };
+}
+
+function codesIn(purchases) {
+  return purchases.map((purchase) => purchase.purchase_code);
+}
+
+/**
+ * Puts every purchase of this browser in the account that these words open. Returns what is in it then. What to put in
+ * is decided before the first answer: after that, the browser may be of the next person.
+ */
+async function fillAccount(words) {
+  const codesToSave = codesInBrowser();
+  let { purchases } = await read('get_purchases', { account_words: words }); // refused when they open no account
+  const codes = codesIn(purchases);
+  for (const code of codesToSave.filter((code) => !codes.includes(code))) {
+    try {
+      ({ purchases } = await change('save_purchase', { account_words: words, purchase_code: code }));
+      codes.push(code);
+    } catch (error) {
+      if (refusalIn(error) === undefined) throw error;
+      // The shop has no purchase with this code any more. That is no reason to stop here.
+    }
+  }
+  return { purchases, codes };
+}
+
+/** Signs this browser in, after its purchases are in the account. When another tab did so meanwhile, that one counts. */
+async function enterAccount(words, areNew) {
+  const { purchases, codes } = await fillAccount(words);
+  const other = recall('account');
+  if (other?.words) {
+    state.account = other;
+    return;
+  }
+  const account = { signIn: Date.now(), words, wordsToSave: areNew ? words : null, isReplacing: false, buyerHasWords: !areNew, codes };
+  ours.add(account.signIn);
+  remember('account', account);
+  Object.assign(state, { account, list: purchases, listProblem: null, typed: {} });
+}
+
+function pressSignIn() {
+  const words = document.getElementById('words').value.trim();
+  if (words !== '') return run('sign-in', forAccount(() => signIn(words)), 'words');
+  say('words', 'Type all eight words.', 'problem');
+  render();
+}
+
+async function signIn(words) {
+  await enterAccount(words, false);
+  state.focusNext = ['signed-in'];
+}
+
+/** Gets the first words. The buyer sees them only once they open every purchase of this browser. */
+async function getFirstWords() {
+  const { account_words: words } = await change('create_account');
+  await enterAccount(words, true);
+  state.view = fits('words') ? 'words' : viewAfterWords();
+}
+
+/** Gets new words, which wait in the browser until the buyer has them. The old ones work until then. */
+async function getNewWords() {
+  const { account_words: words } = await change('create_account');
+  // When another tab got new words meanwhile, those count, and nobody ever sees these.
+  const { signIn } = recall('account') ?? {};
+  changeAccount(signIn, ({ wordsToSave }) => ({ wordsToSave: wordsToSave ?? words }));
+  if (fits('words')) state.view = 'words';
+}
+
+/** Whether the words to save are the first ones, which open the account already. */
+function hasFirstWords({ words, wordsToSave }) {
+  return wordsToSave === words;
+}
+
+/** Changes the account, unless another tab has other words to save by now. Those stay. */
+function decideOnWords({ signIn, wordsToSave }, change) {
+  changeAccount(signIn, (account) => (account.wordsToSave === wordsToSave ? change : {}));
+}
+
+function pressWordsSaved() {
+  const { account } = state;
+  if (!hasFirstWords(account)) return run('words-saved', forAccount(() => replaceWords(account)));
+  decideOnWords(account, { wordsToSave: null, buyerHasWords: true });
+  leaveWords();
+}
+
+/** "Not now" for the first words, and "Keep my old words" for new ones. */
+function pressWithoutWords() {
+  if (!recall('account')?.isReplacing) decideOnWords(state.account, { wordsToSave: null }); // the old ones may be gone
+  leaveWords();
+}
+
+/** A paid order is what the buyer was doing before the words. Otherwise the list shows what they open. */
+function viewAfterWords() {
+  return isUnread() || fits('receive') ? viewToContinue() : 'purchases';
+}
+
+function leaveWords() {
+  state.view = viewAfterWords();
+  noticeAccount(); // which reads the list
+  render();
+}
+
+/**
+ * Puts the words on screen in place of the old ones. Both stay in the browser until the shop has answered: before that,
+ * nobody knows which ones work. Another tab may have done the same by now, and even have newer words. Those stay.
+ */
+async function replaceWords({ signIn, words, wordsToSave, isReplacing }) {
+  const changeOldOnes = (change) => changeAccount(signIn, (account) => (account.words === words ? change : {}));
+  changeOldOnes({ wordsToSave, isReplacing: true });
+  let purchases;
+  try {
+    ({ purchases } = await change('replace_words', { old_words: words, new_words: wordsToSave }));
+  } catch (error) {
+    // Only a refusal tells that nothing was replaced, also by an earlier try whose answer got lost.
+    const { isUnclear, closesShop } = explain(error);
+    const mayBeReplaced = refusalIn(error) === undefined && Boolean(isReplacing || isUnclear || closesShop);
+    changeOldOnes({ isReplacing: mayBeReplaced });
+    throw error;
+  }
+  changeOldOnes({ words: wordsToSave, wordsToSave: null, isReplacing: false, buyerHasWords: true });
+  changeAccount(signIn, withCodes(codesIn(purchases)));
+  Object.assign(state, { list: purchases, view: viewAfterWords() });
+}
+
+/**
+ * The shop refused these words: they were replaced somewhere else, and the new ones open the purchases. So those leave
+ * the browser, except the one that is open. The account without words then says in the sign-in card what happened, in
+ * every tab.
+ */
+function forgetWords(words) {
+  const account = recall('account');
+  if (account?.words !== words) return; // another tab has newer ones by now
+  if (account.wordsToSave && !hasFirstWords(account)) return; // the ones that wait may be the ones that work now
+  const { code: openCode } = recallCodes();
+  dropCodes(account.codes.filter((code) => code !== openCode));
+  changeAccount(account.signIn, () => ({ words: null, wordsToSave: null, codes: [] }));
+  state.list = null;
+  announce(wordsStopped);
+}
+
+/** What a buyer could lose by signing out now. */
+function warningBeforeSignOut({ isReplacing, buyerHasWords, codes }) {
+  if (isReplacing && buyerHasWords) return 'The shop has not answered yet which words work, the old or the new ones. Keep both: if one set shows nothing, use the other one.';
+  if (isReplacing) return 'Nobody wrote down the old words, and the shop has not answered yet whether the new ones work. After you sign out, maybe only the purchase codes open these purchases. Press "I saved them" again first.';
+  if (buyerHasWords || codes.length === 0) return null;
+  return 'Nobody wrote down the eight words. After you sign out, only the purchase codes open these purchases. Get new words first.';
+}
+
+function signOut(isWarned) {
+  const warning = warningBeforeSignOut(state.account);
+  if (warning && !isWarned) {
+    say('sign-out', warning, 'attention');
+  } else {
+    dropCodes(recall('account')?.codes ?? []); // first, because the other tabs look for their purchase there
+    remember('account', null);
+    noticeAccount(); // which every other tab does too
+    announce('You are signed out.');
+  }
+  render();
+}
+
+/** Reads the list of the account, after every purchase of this browser has joined it. */
+async function readList() {
+  const account = recall('account');
+  if (!account?.words) return;
+  const thisRead = {};
+  Object.assign(state, { listRead: thisRead, listProblem: null });
+  let answer = null;
+  let failure = null;
+  try {
+    answer = await forAccount(() => fillAccount(account.words))();
+    changeAccount(account.signIn, withCodes(answer.codes));
+  } catch (error) {
+    failure = error;
+  }
+  if (state.listRead !== thisRead) return; // it arrives after signing out, or after a newer question
+  state.listRead = null;
+  if (answer) Object.assign(state, { list: answer.purchases, problem: null }); // the shop answers, so it can be reached
+  else if (refusalIn(failure) !== undefined) forgetWords(account.words);
+  else if (failure instanceof Error || explain(failure).closesShop) throw failure;
+  else state.listProblem = explain(failure).text;
+  noticeAccount();
+}
+
+/** Shows the list at once, and then again as it is now. Words that the buyer still has to save come first. */
+async function goToPurchases() {
+  goTo(fits('words') ? 'words' : 'purchases');
+  if (state.view === 'purchases' && isSignedIn()) await runByItself(readList);
 }
 
 // ---------------------------------------------------------------- The parcel on its way
@@ -941,22 +1339,27 @@ function announceParcel() {
 // ---------------------------------------------------------------- Opening the page
 
 async function start(saved) {
-  const { code = null, previousCode = null, view = null, productType = 'everything' } = { ...recallCodes(), ...saved };
+  const { code, view = null, productType = 'everything' } = { ...recallCodes(), ...saved };
   Object.assign(state.purchase, { code, isStarted: code !== null });
-  Object.assign(state, { previousCode, productType });
+  Object.assign(state, { productType, account: recall('account') });
   // Only a purchase has to be read first. Without one, the buyer starts at once, while the products are on their way.
   if (code === null) state.view = fits(view) ? view : 'landing';
+  if (fits('words')) state.view = 'words'; // until the buyer has chosen what to do with them
   render();
   await runByItself(async () => {
     const note = await openShop();
     if (note) say(note.place, note.text, 'attention');
-    else if (code !== null && fits(view)) state.view = view;
+    else if (code !== null && fits(view) && state.view !== 'words') state.view = view;
+    noticeAccount(); // which reads the list, when it is on screen
   });
 }
 
 /** Whether the buyer looks at grey shapes, because the shop has not answered yet. */
 function isLoading() {
-  return state.problem === null && (state.view === 'waiting' || (state.view === 'products' && state.products === null));
+  if (state.problem !== null) return false;
+  if (state.view === 'products') return state.products === null;
+  if (state.view === 'purchases') return state.list === null && state.listRead !== null;
+  return state.view === 'waiting';
 }
 
 /** Whether to say that the grey shapes stay longer than usual. */
@@ -971,9 +1374,9 @@ async function openShop() {
   } catch (error) {
     // A refusal here means that neither a cart nor an order has the remembered code. After a fault it stays.
     if (refusalIn(error) === undefined) throw error;
-    state.typed['earlier-code'] = state.purchase.code;
-    Object.assign(state, { purchase: emptyPurchase(), view: 'earlier', problem: null });
-    saveCodes();
+    const { code } = state.purchase;
+    Object.assign(state, { purchase: emptyPurchase(), view: 'purchases', problem: null, typed: { 'earlier-code': code } });
+    dropCodes([code]);
     return { place: 'title', text: `The purchase that was open here cannot be opened again. ${refusalIn(error)} The code is in the field below.` };
   }
 }
@@ -1160,29 +1563,28 @@ function form(id, onsubmit, attributes, ...children) {
   return element('form', { id, novalidate: '', onsubmit: send, ...attributes }, ...children);
 }
 
-/** A field with its label above it. The button that sends it stands beside it, and a problem right below. */
+// A phone set to another language would change a code or an English word while somebody types it.
+const asTyped = { autocomplete: 'off', autocorrect: 'off', autocapitalize: 'none', spellcheck: 'false' };
+
+/** A field with its label above it. The button that sends it stands beside it, and a problem right below. With "rows" it has more lines. */
 function field(id, label, about, value, attributes, ...buttons) {
   const isWrong = state.message?.place === id && state.message.kind === 'problem';
+  const input = element(attributes.rows ? 'textarea' : 'input', {
+    id,
+    oninput: (event) => (state.typed[id] = event.target.value),
+    'aria-label': about ? `${label}: ${about}` : null,
+    'aria-invalid': isWrong ? 'true' : null,
+    'aria-describedby': isWrong ? 'message' : null,
+    ...attributes,
+  });
+  input.value = state.typed[id] ?? value;
   return element(
     'div',
     { class: 'together' },
     element(
       'div',
       { class: 'field-and-button' },
-      element(
-        'div',
-        { class: 'field' },
-        element('label', { for: id }, label),
-        element('input', {
-          id,
-          value: state.typed[id] ?? value,
-          oninput: (event) => (state.typed[id] = event.target.value),
-          'aria-label': about ? `${label}: ${about}` : null,
-          'aria-invalid': isWrong ? 'true' : null,
-          'aria-describedby': isWrong ? 'message' : null,
-          ...attributes,
-        }),
-      ),
+      element('div', { class: 'field' }, element('label', { for: id }, label), input),
       buttons,
     ),
     messageAt(id),
@@ -1308,7 +1710,7 @@ function landingView() {
       'ul',
       { class: 'small-doors' },
       door('track', 'small-door', { name: 'Track an order', line: 'With your payment ID' }, doorIcon('track'), () => goTo('track')),
-      door('earlier', 'small-door', { name: 'Open an earlier purchase', line: 'With your purchase code' }, doorIcon('earlier'), () => goTo('earlier')),
+      door('purchases', 'small-door', { name: 'Your purchases', line: isSignedIn() ? 'You are signed in' : 'With your eight words or a purchase code' }, doorIcon('purchases'), goToPurchases),
       door('agent', 'small-door', { name: 'Shop with an AI agent', line: 'See how to connect one' }, doorIcon('agent'), () => goTo('agent')),
     ),
   );
@@ -1327,16 +1729,17 @@ function greyShapes() {
       element('div', { class: 'grey-shape', style: 'height: 200px' }),
       element('div', { class: 'product-text' }, element('div', { class: 'grey-shape line' }), element('div', { class: 'grey-shape', style: 'height: 88px' }), element('div', { class: 'grey-shape', style: 'height: 44px' })),
     );
-  return [
-    isSlow() &&
-      element(
-        'div',
-        { class: 'message attention' },
-        icon('notice'),
-        element('span', null, 'This takes longer than usual. The Claude app may be asking you to allow this page to use the shop: look for that question. The page keeps waiting.'),
-      ),
-    element('div', { class: 'products', 'aria-hidden': 'true' }, greyCard(), greyCard(), greyCard()),
-  ];
+  return [slowMessage(), element('div', { class: 'products', 'aria-hidden': 'true' }, greyCard(), greyCard(), greyCard())];
+}
+
+function slowMessage() {
+  if (!isSlow()) return null;
+  return element(
+    'div',
+    { class: 'message attention' },
+    icon('notice'),
+    element('span', null, 'This takes longer than usual. The Claude app may be asking you to allow this page to use the shop: look for that question. The page keeps waiting.'),
+  );
 }
 
 function problemCard() {
@@ -1359,7 +1762,7 @@ function problemCard() {
           element('li', null, 'Open this page in the Claude app, not in a browser.'),
         ),
       ),
-    codeOf(state.purchase) && element('p', null, 'Your purchase is safe in the shop. Its code is at the top of this page: save it.'),
+    state.view !== 'words' && codeOf(state.purchase) && element('p', null, 'Your purchase is safe in the shop. Its code is at the top of this page: save it.'),
     !isFinal && element('div', { class: 'together' }, button('try-again', 'Try again', () => run('try-again', openShop), { look: 'main', busyText: 'Trying…' }), messageAt('try-again')),
   );
 }
@@ -1442,7 +1845,7 @@ function trackView() {
       'track-order',
       pressTrack,
       { class: 'card narrow' },
-      field('track-id', 'Payment ID', null, '', { type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' }, button('track', 'Track', null, { look: 'main', busyText: 'Looking…' })),
+      field('track-id', 'Payment ID', null, '', { type: 'text', ...asTyped, autocapitalize: 'characters' }, button('track', 'Track', null, { look: 'main', busyText: 'Looking…' })),
     ),
     state.tracked && trackedOrder(state.tracked),
   );
@@ -1488,22 +1891,157 @@ function trackedOrder({ payment_id, paid_at_label, items, parcel, pickup_point }
   ];
 }
 
-function earlierView() {
+function purchasesView() {
+  const signedInText =
+    state.account && isAccountKept()
+      ? 'You are signed in, also after you close this page. On a computer that others use, sign out.'
+      : 'You are signed in until this page closes. This browser does not remember it.';
   return element(
     'div',
-    { id: 'view-earlier', class: 'apart' },
+    { id: 'view-purchases', class: 'apart' },
     element(
       'div',
       { class: 'together' },
-      viewTitle('Open an earlier purchase'),
-      element('p', null, 'With its purchase code you see your cart or order again, and receive what you bought.'),
-      codeOf(state.purchase) && element('p', null, 'The purchase that is open now then closes. Save its code first: it is at the top of this page.'),
+      viewTitle('Your purchases'),
+      isSignedIn() && element('p', { id: 'signed-in', tabindex: '-1' }, signedInText),
     ),
-    form(
-      'open-purchase',
-      pressOpenPurchase,
-      { class: 'card narrow' },
-      field('earlier-code', 'Purchase code', null, state.previousCode ?? '', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' }, button('open', 'Open', null, { look: 'main', about: 'earlier purchase', busyText: 'Opening…' })),
+    isSignedIn() ? purchaseList() : signInCard(),
+    openPurchaseCard(),
+    isSignedIn() &&
+      element(
+        'div',
+        { class: 'together' },
+        element(
+          'div',
+          { class: 'row' },
+          button('get-new-words', 'Get new words', () => run('get-new-words', forAccount(getNewWords)), { busyText: 'Getting words…' }),
+          signOutButton(),
+        ),
+        messageAt('get-new-words'),
+        messageAt('sign-out'),
+      ),
+    !isSignedIn() &&
+      element(
+        'section',
+        { class: 'together' },
+        element('h2', null, 'No words yet?'),
+        element('p', null, 'An account here is only eight words: no name, no email. They open all your purchases, also in another browser or with an AI agent. You can always buy without them.'),
+        firstWordsButton(),
+        messageAt('get-words'),
+      ),
+  );
+}
+
+/** The first press may only warn. The button then says so, for as long as the warning stands there. */
+function signOutButton(options) {
+  const isWarned = state.message?.place === 'sign-out';
+  return button('sign-out', isWarned ? 'Sign out anyway' : 'Sign out', () => signOut(isWarned), options);
+}
+
+function firstWordsButton() {
+  return button('get-words', 'Get eight words', () => run('get-words', forAccount(getFirstWords)), { busyText: 'Getting words…' });
+}
+
+function signInCard() {
+  const count = codesInBrowser().length;
+  const sendWithEnter = (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault(); // instead of a new line
+    if (!event.repeat) press(pressSignIn);
+  };
+  return form(
+    'sign-in-form',
+    pressSignIn,
+    { class: 'card narrow apart' },
+    element(
+      'div',
+      { class: 'together' },
+      element('h2', null, 'Sign in'),
+      state.account && element('p', null, wordsStopped),
+      element('p', null, 'In the order you wrote them down. Capitals, commas and numbers do not matter.'),
+      count > 0 && element('p', null, count === 1 ? '1 purchase of this browser joins your account.' : `${count} purchases of this browser join your account.`),
+    ),
+    field('words', 'Your eight words', null, '', { rows: 3, ...asTyped, enterkeyhint: 'go', onkeydown: sendWithEnter }, button('sign-in', 'Sign in', null, { look: 'main', busyText: 'Signing in…' })),
+  );
+}
+
+function openPurchaseCard() {
+  const { purchase } = state;
+  const newestEarlierCode = codesInBrowser().findLast((code) => code !== purchase.code && !isInAccount(code));
+  const willBeLost = codeOf(purchase) !== null && !isInAccount(purchase.code);
+  return form(
+    'open-purchase',
+    pressOpenPurchase,
+    { class: 'card narrow apart' },
+    element(
+      'div',
+      { class: 'together' },
+      element('h2', null, 'Open one purchase'),
+      element('p', null, 'With its purchase code you see your cart or order again, and receive what you bought.'),
+      isSignedIn() && element('p', null, 'It joins this list.'),
+      willBeLost && element('p', null, 'The purchase that is open now then closes. Save its code first: it is at the top of this page.'),
+    ),
+    field('earlier-code', 'Purchase code', null, newestEarlierCode ?? '', { type: 'text', ...asTyped }, button('open', 'Open', null, { about: 'purchase code', busyText: 'Opening…' })),
+  );
+}
+
+function purchaseList() {
+  const { list, listProblem } = state;
+  if (list?.length > 0) return element('ul', { class: 'card narrow items', id: 'purchases' }, list.map((purchase) => element('li', { id: `purchase-${purchase.purchase_code}` }, purchaseRow(purchase))));
+  if (list) return element('p', null, 'Nothing here yet. What you buy now comes here by itself.');
+  if (listProblem) return element('div', { class: 'together' }, element('p', null, listProblem), button('read-list', 'Try again', goToPurchases, { about: 'your purchases' }));
+  return isLoading() && [slowMessage(), greyRows()];
+}
+
+function greyRows() {
+  const greyRow = () => element('li', { class: 'together' }, element('div', { class: 'grey-shape line', style: 'width: 60%' }), element('div', { class: 'grey-shape', style: 'width: 40%; height: 44px' }));
+  return element('ul', { class: 'card narrow items', 'aria-hidden': 'true' }, greyRow(), greyRow());
+}
+
+/** One purchase in the list: what is in it, what it costs, whether it is paid, and the way to it. */
+function purchaseRow({ purchase_code, items, total_euro_cents, paid_at_label }) {
+  const contents = items.map(({ product_name, quantity }) => (quantity > 1 ? `${product_name}, ${quantity} pieces` : product_name)).join(' · ');
+  const id = `open-${purchase_code}`;
+  return element(
+    'div',
+    { class: 'together' },
+    element('div', { class: 'row at-both-ends' }, element('h2', { class: 'small-heading' }, contents), element('p', { class: 'figures' }, euros(total_euro_cents))),
+    paid_at_label ? [statusLabel('Paid', 'done'), element('p', { class: 'caption figures' }, paid_at_label)] : statusLabel('Not paid yet', 'plain'),
+    button(id, 'Open', () => run(id, () => openPurchase(purchase_code)), { about: `${contents}, ${paid_at_label ?? 'not paid yet'}`, busyText: 'Opening…' }),
+    messageAt(id),
+  );
+}
+
+/** The only time that anybody sees these words. */
+function wordsView() {
+  const { wordsToSave, isReplacing } = state.account;
+  const areFirst = hasFirstWords(state.account);
+  const oldOnesWork = !areFirst && (!isReplacing || state.busyButton === 'words-saved');
+  return element(
+    'div',
+    { id: 'view-words', class: 'apart' },
+    viewTitle('Your eight words'),
+    element(
+      'section',
+      { class: 'card narrow apart' },
+      element(
+        'div',
+        { class: 'together' },
+        element('ol', { class: 'words', id: 'account-words', translate: 'no' }, wordsToSave.split(' ').map((word, index) => element('li', null, element('span', { class: 'caption figures' }, `${index + 1}`), ' ', element('span', null, word)))),
+        copyButton('copy-words', 'account-words', wordsToSave, 'your eight words'),
+        messageAt('copy-words'),
+      ),
+      element('p', null, 'Write these words down, in this order. Whoever has them has all your purchases. This is the only time you see them: nobody can give them to you again, not even the shop.'),
+      oldOnesWork && element('p', null, 'Your old words work until you press the button. After that only these do. A purchase code that somebody already has keeps working.'),
+      element(
+        'div',
+        { class: 'together' },
+        button('words-saved', 'I saved them', pressWordsSaved, { look: 'main', busyText: areFirst ? undefined : 'Replacing the old words…' }),
+        messageAt('words-saved'),
+        areFirst && button('no-words', 'Not now', pressWithoutWords, { look: 'quiet-button' }),
+        oldOnesWork && button('no-words', 'Keep my old words', pressWithoutWords, { look: 'quiet-button' }),
+        !areFirst && !oldOnesWork && [signOutButton({ look: 'quiet-button' }), messageAt('sign-out')],
+      ),
     ),
   );
 }
@@ -1534,7 +2072,7 @@ function agentView() {
     part(
       'Go on with the same cart',
       element('p', null, 'Give an agent your purchase code, and it can go on with your cart or your order.'),
-      element('p', null, 'The code is the only key to both. Share it only with an agent you trust.'),
+      element('p', null, 'Whoever has the code can use both, and whoever has your eight words can use all your purchases. Share them only with an agent you trust.'),
     ),
   );
 }
@@ -1715,6 +2253,7 @@ function paymentView() {
 
 function receiveView() {
   const { items, total_euro_cents, payment_id, parcel } = state.purchase.order;
+  const isSaved = isInAccount(state.purchase.code);
   const inParcel = items.filter((item) => item.type === 'physical');
   const others = items.filter((item) => item.type !== 'physical');
   return element(
@@ -1730,9 +2269,32 @@ function receiveView() {
         { class: 'card apart' },
         element('div', { class: 'together' }, statusLabel('Paid', 'done'), totalRow('Total', total_euro_cents), element('p', null, 'You can come back to this order at any time with its purchase code.')),
         payment_id && paymentIdToShare(payment_id), // a shop from before payment IDs gives none
-        element('div', { class: 'together' }, button('new-purchase', 'Start a new purchase', startNewPurchase), element('p', { class: 'caption' }, 'A new purchase gets a new code. Save the code of this one first.')),
+        accountOfOrder(isSaved),
+        element(
+          'div',
+          { class: 'together' },
+          button('new-purchase', 'Start a new purchase', startNewPurchase),
+          element('p', { class: 'caption' }, isSaved ? 'This one stays in your purchases.' : 'A new purchase gets a new code. Save the code of this one first.'),
+        ),
       ),
     ),
+  );
+}
+
+/** The paid order offers the account, and leads to the list when there is one. A purchase that is outside it joins there. */
+function accountOfOrder(isSaved) {
+  const leave = () => {
+    closePurchase();
+    goToPurchases();
+  };
+  if (isSignedIn()) return element('div', { class: 'together' }, isSaved && element('p', null, 'This order is in your purchases.'), button('your-purchases', 'Your purchases', leave));
+  return element(
+    'div',
+    { class: 'together' },
+    element('p', null, 'Eight words open all your purchases, so you need no codes.'),
+    firstWordsButton(),
+    messageAt('get-words'),
+    button('have-words', 'I have eight words', leave, { look: 'quiet-button' }),
   );
 }
 
@@ -1823,7 +2385,8 @@ const views = {
   landing: landingView,
   products: productsView,
   track: trackView,
-  earlier: earlierView,
+  purchases: purchasesView,
+  words: wordsView,
   agent: agentView,
   times: timesView,
   cart: cartView,
@@ -1867,7 +2430,7 @@ function render() {
  * came by itself. When what had it is gone, it goes to what appeared instead.
  */
 function moveFocus(focused) {
-  const staysInField = state.problemCameByItself && focused.nodeName === 'INPUT' && focused.isConnected;
+  const staysInField = state.problemCameByItself && isField(focused) && focused.isConnected;
   const hasNewProblem = state.problem !== null && state.problem !== shown.problem && !staysInField;
   const hasNewView = (state.view !== shown.view || state.productType !== shown.productType) && shown.view !== 'waiting';
   const isGone = focused !== document.body && !focused.isConnected;
@@ -1875,6 +2438,10 @@ function moveFocus(focused) {
   const wanted = hasNewProblem ? ['problem-title'] : [...(hasNewView ? [] : state.focusNext), 'view-title', 'problem-title'];
   document.getElementById(wanted.find((id) => document.getElementById(id))).focus({ preventScroll: true });
   if (hasNewProblem || hasNewView) scrollTo(0, 0);
+}
+
+function isField({ nodeName }) {
+  return nodeName === 'INPUT' || nodeName === 'TEXTAREA';
 }
 
 function isSamePart(old, fresh) {
@@ -1916,11 +2483,9 @@ function updatePart(old, fresh) {
   for (const name of fresh.getAttributeNames()) {
     if (old.getAttribute(name) !== fresh.getAttribute(name)) old.setAttribute(name, fresh.getAttribute(name));
   }
-  for (const handler of ['onclick', 'onsubmit', 'oninput', 'onchange']) old[handler] = fresh[handler];
-  if (old.nodeName === 'INPUT') {
-    if (old !== document.activeElement && old.value !== fresh.value) old.value = fresh.value;
-    old.checked = fresh.checked;
-  }
+  for (const handler of ['onclick', 'onsubmit', 'oninput', 'onchange', 'onkeydown']) old[handler] = fresh[handler];
+  if (isField(old) && old !== document.activeElement && old.value !== fresh.value) old.value = fresh.value;
+  if (old.nodeName === 'INPUT') old.checked = fresh.checked;
   updateChildren(old, fresh);
 }
 
@@ -1936,7 +2501,7 @@ function termsFooter() {
 
 /** Whether the buyer can go to another view now: not before the purchase is read, and not after the payment. */
 function canMoveAround() {
-  return state.view !== 'waiting' && state.view !== 'receive';
+  return state.view !== 'waiting' && !isUnread() && state.purchase.order?.status !== 'paid';
 }
 
 function shopName() {
@@ -1955,7 +2520,8 @@ function navigation() {
 
 function codePanel() {
   const code = codeOf(state.purchase);
-  if (code === null) return null;
+  if (code === null || state.view === 'words') return null; // a buyer who sees both could save the wrong one
+  const canUseWords = isInAccount(code) && state.account.buyerHasWords;
   return element(
     'div',
     null,
@@ -1964,7 +2530,7 @@ function codePanel() {
       { class: 'close-together' },
       element('p', null, element('strong', null, 'Your purchase code')),
       element('code', { id: 'code' }, code),
-      element('p', { class: 'caption' }, 'Save this, it cannot be recovered. It is the only key to your cart and your order.'),
+      element('p', { class: 'caption' }, canUseWords ? 'Your eight words open this purchase too.' : 'Save this: it opens this purchase again. Without an account it cannot be recovered.'),
     ),
     copyButton('copy-code', 'code', code, 'purchase code'),
     messageAt('copy-code'),
@@ -1989,10 +2555,21 @@ document.addEventListener('keydown', (event) => {
   if (event.repeat && event.key === 'Enter') event.preventDefault();
 });
 
+// Another tab changed what this browser keeps. Only Claude can tell whether both tabs are of the same person. So this one
+// asks something: either the answer says that somebody else signed in, or what the browser keeps is ours too.
+window.addEventListener('storage', ({ key }) => {
+  unwritten.delete(key); // what the other tab wrote counts now
+  noticeAccount();
+  render();
+  runByItself(async () => {
+    await readProducts();
+    noticeAccount();
+  });
+});
+
 // A new version of this page reloads it. The buyer stays where they were.
 window.claude?.hot?.snapshot(() => ({
-  code: codeOf(state.purchase),
-  previousCode: state.previousCode,
+  code: codeToKeep(),
   view: state.view === 'times' ? state.viewBeforeTimes : state.view, // the times are not kept
   productType: state.productType,
 }));

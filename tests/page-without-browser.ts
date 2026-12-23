@@ -4,7 +4,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createContext, runInContext } from 'node:vm';
 
-type Handler = (event: { target: PagePart; detail?: number; preventDefault: () => void }) => void;
+type Handler = (event: { target: PagePart; detail?: number; key?: string; preventDefault: () => void }) => void;
 
 /** One element, or one piece of text, of the page. */
 class PagePart {
@@ -17,6 +17,7 @@ class PagePart {
   onsubmit?: Handler;
   oninput?: Handler;
   onchange?: Handler;
+  onkeydown?: Handler;
   private attributes = new Map<string, string>();
   private typedValue?: string;
   private isChecked?: boolean;
@@ -82,13 +83,70 @@ class PageDocument {
   addEventListener() {}
 }
 
+type Remembered = { code?: string | null; earlierCodes?: string[] };
+
+type Tab = { hear?: (event: { key: string }) => void };
+
+/**
+ * One browser, and what it keeps for all its tabs. A tab hears a moment later what another one changed. With
+ * keepsNothing it is a browser that does not let a page keep anything.
+ */
+export class Browser {
+  /** While this is true, the tabs do not hear yet what another one changed. */
+  isLate = false;
+  private readonly kept = new Map<string, string>();
+  private readonly tabs = new Set<Tab>();
+  private readonly keepsNothing: boolean;
+
+  constructor(remembered: Remembered = {}, { keepsNothing = false } = {}) {
+    this.keepsNothing = keepsNothing;
+    this.kept.set('purchase', JSON.stringify(remembered));
+  }
+
+  openTab() {
+    const tab: Tab = {};
+    this.tabs.add(tab);
+    const setItem = (name: string, text: string) => {
+      if (this.keepsNothing) throw new Error('This browser keeps nothing');
+      if (this.kept.get(name) === text) return;
+      this.kept.set(name, text);
+      setTimeout(() => {
+        if (!this.isLate) for (const other of this.tabs) if (other !== tab) other.hear?.({ key: name });
+      });
+    };
+    return {
+      localStorage: { getItem: (name: string) => this.kept.get(name) ?? null, setItem },
+      addEventListener: (_event: 'storage', hear: Tab['hear']) => void (tab.hear = hear),
+    };
+  }
+
+  remembered(): any {
+    return { code: null, earlierCodes: [], ...this.read('purchase') };
+  }
+
+  /** What the browser keeps of the account. */
+  account(): any {
+    return this.read('account');
+  }
+
+  /** Everything that it keeps, as one text. */
+  text(): string {
+    return [...this.kept.values()].join('\n');
+  }
+
+  private read(name: string) {
+    return JSON.parse(this.kept.get(name) ?? 'null');
+  }
+}
+
 export type CallTool = (server: string, tool: string, input: unknown) => Promise<unknown>;
 
 /**
- * Opens the page, as if the browser remembered these codes, and waits until it shows something. The Claude app gives
- * "hot" to a page that it reloads, with what the page wanted to keep.
+ * Opens the page, as if the browser remembered these codes, and waits until it shows something. In place of the codes it
+ * takes a browser, which can have more tabs. The Claude app gives "hot" to a page that it reloads, with what the page
+ * wanted to keep.
  */
-export async function openPage(html: string, callTool: CallTool, remembered: Record<string, string | null> = {}, hot?: object) {
+export async function openPage(html: string, callTool: CallTool, remembered: Remembered | Browser = {}, hot?: object) {
   const document = new PageDocument();
   const [shell, script] = html.split('<script>') as [string, string];
   for (const [, tag, id] of shell.matchAll(/<(\w+)[^>]* id="([^"]+)"/g)) {
@@ -97,7 +155,8 @@ export async function openPage(html: string, callTool: CallTool, remembered: Rec
     document.body.append(part);
   }
 
-  const storage = new Map([['purchase', JSON.stringify(remembered)]]);
+  const browser = remembered instanceof Browser ? remembered : new Browser(remembered);
+  const { localStorage, addEventListener } = browser.openTab();
   let clockIsAhead = 0;
   const now = () => Date.now() + clockIsAhead;
   // The timers of the page that still run. letTimePass() ends the ones whose time has come on the clock of the page.
@@ -118,9 +177,9 @@ export async function openPage(html: string, callTool: CallTool, remembered: Rec
   }
   let everySecond = () => {};
   const context = createContext({
-    window: { claude: { use: async () => ({ callTool }), hot } },
+    window: { claude: { use: async () => ({ callTool }), hot }, addEventListener },
     document,
-    localStorage: { getItem: (key: string) => storage.get(key), setItem: (key: string, value: string) => storage.set(key, value) },
+    localStorage,
     Date: { now },
     setInterval: (work: () => void) => (everySecond = work),
     setTimeout: startTimer,
@@ -181,7 +240,8 @@ export async function openPage(html: string, callTool: CallTool, remembered: Rec
     has: (id: string) => document.getElementById(id) !== null,
     /** What the page knows, also when it is not on the screen. */
     state: () => JSON.parse(runInContext('JSON.stringify(state)', context)),
-    remembered: () => JSON.parse(storage.get('purchase')!),
+    remembered: () => browser.remembered(),
+    browser,
     pressAtOnce,
     settle,
     /** Presses a button after looking at the page for a while, and waits until the page is done. */
@@ -189,6 +249,12 @@ export async function openPage(html: string, callTool: CallTool, remembered: Rec
       clockIsAhead += 1000;
       part(id).focus();
       pressAtOnce(id);
+      await settle();
+    },
+    /** Presses Enter in a field after looking at the page for a while, and waits until the page is done. */
+    async pressEnter(id: string) {
+      clockIsAhead += 1000;
+      part(id).onkeydown?.({ target: part(id), key: 'Enter', preventDefault: () => {} });
       await settle();
     },
     type(id: string, typed: string) {

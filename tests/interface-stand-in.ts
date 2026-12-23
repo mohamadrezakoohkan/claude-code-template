@@ -156,4 +156,7 @@ if (isStartedByHand) {
   const { url } = await startStandIn(mcpUrl, 4880);
   console.log(`The shop page is at ${url}\nIt calls the shop at ${mcpUrl}, which "npm run dev" starts.\n\nTo see a failure:`);
   for (const [name, meaning] of Object.entries(simulations)) console.log(`  ${url}?simulate=${name}  ${meaning}`);
+  console.log('Add &tool=pay_order to fail only that tool, and &times=1 to fail only once. To see the account fail:');
+  console.log(`  ${url}?simulate=unavailable&tool=get_purchases  the account does not work`);
+  console.log(`  ${url}?simulate=lost-answer&tool=replace_words&times=1  nobody knows whether the new words count already`);
 }

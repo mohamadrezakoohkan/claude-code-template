@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { createContext, runInContext, Script } from 'node:vm';
+import { Script } from 'node:vm';
 import { notices } from '../backend/connector/results.ts';
-import { startStandIn } from './interface-stand-in.ts';
 import { openPage } from './page-without-browser.ts';
+import { assertForPeople, fault, openShopPage, openStandIn, page, server, type ShopPage, toolError, useMcp } from './shop-page.ts';
 import {
   type CartResult,
   classId,
@@ -24,33 +24,9 @@ import {
   testNow,
   type TestShop,
   type TimesResult,
-  undoWhenTestEnds,
 } from './test-shop.ts';
 
-const page = await readFile(new URL('../interface/index.html', import.meta.url), 'utf8');
 const guidelines = await readFile(new URL('../interface/DESIGN.md', import.meta.url), 'utf8');
-const server = 'host:online-shop';
-
-type CallTool = <Result>(server: string, tool: string, input?: unknown) => Promise<{ payload: Result }>;
-type Mcp = { callTool: CallTool };
-
-async function openStandIn(t: TestContext, shop: TestShop): Promise<string> {
-  const undoSteps = undoWhenTestEnds(t);
-  const standIn = await startStandIn(shop.mcpUrl, 0);
-  undoSteps.push(() => standIn.stop());
-  return standIn.url;
-}
-
-/** Runs what the stand-in adds to the page, as a browser would, and returns what the page gets from it. */
-async function useMcp(url: string, search = ''): Promise<Mcp | null> {
-  const served = await (await fetch(url + search)).text();
-  const added = served.match(/<head><script>(.*?)<\/script>/s)?.[1];
-  assert.ok(added, 'the stand-in adds a script before everything else');
-  const window = {} as { claude: { use: (name: string) => Promise<Mcp | null> } };
-  const fetchFromPage = (path: string, options: RequestInit) => fetch(new URL(path, url), options);
-  runInContext(added, createContext({ window, location: { search }, fetch: fetchFromPage, URLSearchParams, setTimeout }));
-  return window.claude.use('mcp');
-}
 
 test('every tool the page calls exists, and takes the fields the page gives', async (t) => {
   const shop = await openTestShop(t);
@@ -70,7 +46,8 @@ test('every tool the page calls exists, and takes the fields the page gives', as
   }
 
   // Whatever an agent can do, the page can do too.
-  assert.deepEqual([...new Set(calls.map((call) => call[2]))].sort(), tools.map((tool) => tool.name).sort());
+  const usedByThePage = new Set(calls.map((call) => call[2]!));
+  assert.deepEqual([...usedByThePage].sort(), tools.map((tool) => tool.name).sort());
 });
 
 test('the page holds nothing of the stand-in, and loads nothing from elsewhere', async () => {
@@ -150,70 +127,6 @@ test('other websites cannot reach the shop through the stand-in', async (t) => {
   assert.equal(response.status, 403);
   assert.equal((await shop.db.query('SELECT 1 FROM carts')).rows.length, 0);
 });
-
-/**
- * Opens the page on this shop. A test can hold back the answers of a tool, replace them by an error, or let something
- * else happen in the shop just before a call arrives. It also sees every call of the page. With holdsFirstRead, the
- * products that the page asks for when it opens stay back until firstRead.release().
- */
-async function openShopPage(
-  t: TestContext,
-  shop: TestShop,
-  remembered?: { code: string | null; previousCode: string | null },
-  errors: Record<string, object> = {},
-  holdsFirstRead = false,
-) {
-  const mcp = await useMcp(await openStandIn(t, shop));
-  const errorsAfterHold: Record<string, object> = {};
-  const held: Record<string, { arrived: () => void; released: Promise<void> }> = {};
-  const before: Record<string, () => Promise<unknown>> = {};
-  const calls: { tool: string; input: any }[] = [];
-  const firstRead = hold('find_products');
-  if (!holdsFirstRead) firstRead.letThrough();
-  const screen = await openPage(
-    page,
-    async (server, tool, input) => {
-      calls.push({ tool, input });
-      if (errors[tool]) throw errors[tool];
-      await before[tool]?.();
-      const hold = held[tool];
-      const answer = await mcp!.callTool(server, tool, input);
-      hold?.arrived();
-      await hold?.released;
-      if (hold && errorsAfterHold[tool]) throw errorsAfterHold[tool];
-      return answer;
-    },
-    remembered,
-  );
-  if (holdsFirstRead) {
-    await firstRead.arrived;
-    firstRead.letThrough();
-  }
-  /**
-   * Holds back every answer of this tool until release() is called. The shop has given the first one, but the page
-   * does not have it yet, once "arrived" is done. After letThrough(), only the answers held so far stay back.
-   */
-  function hold(tool: string) {
-    let release!: () => void;
-    let arrive!: () => void;
-    const released = new Promise<void>((resolve) => (release = resolve));
-    const arrived = new Promise<void>((resolve) => (arrive = resolve));
-    held[tool] = { arrived: arrive, released };
-    return { arrived, release, letThrough: () => void delete held[tool] };
-  }
-  return { ...screen, errors, errorsAfterHold, before, calls, hold, firstRead };
-}
-
-/** What the Claude app reports when something in the shop is broken, so when the shop did not refuse. */
-const fault = toolError('Something went wrong in the shop, not in your request.');
-
-function toolError(...texts: string[]) {
-  return { code: 'tool_error', message: texts.join('\n'), result: { isError: true, content: texts.map((text) => ({ type: 'text', text })) } };
-}
-
-function assertForPeople(text: string): void {
-  assert.doesNotMatch(text.replace(/purchase_[0-9a-f]{32}/g, ''), /[a-z]_[a-z]|\bcall\b|Invalid arguments|undefined|\[object/);
-}
 
 test('the script of the page is valid', () => {
   const scripts = [...page.matchAll(/<script>(.*?)<\/script>/gs)];
@@ -309,7 +222,7 @@ test('a new buyer starts on the landing page, which names no product and no pric
   const landing = screen.text();
   assert.match(landing, /Tax and delivery included.*No account needed/);
   assert.match(landing, /One shop for products, downloads and services\. +One cart, one payment\./);
-  for (const words of ['Online Shop', 'Cart', 'Physical products', 'Digital products', 'Services', 'Everything', 'Track an order', 'Open an earlier purchase', 'Shop with an AI agent', 'Payment is simulated', 'Orders cannot be cancelled']) {
+  for (const words of ['Online Shop', 'Cart', 'Physical products', 'Digital products', 'Services', 'Everything', 'Track an order', 'Your purchases', 'With your eight words or a purchase code', 'Shop with an AI agent', 'Payment is simulated', 'Orders cannot be cancelled']) {
     assert.ok(landing.includes(words), words);
   }
   assert.deepEqual(productsOn(screen), []);
@@ -340,7 +253,9 @@ test('when the shop cannot be reached, the landing page says so and stays, and w
   await screen.press('to-landing');
   delete errors.find_products;
   await screen.press('door-physical');
-  await sleep(100);
+  // No button waits for the products, and on a busy computer they can take a while.
+  const deadline = Date.now() + 5000;
+  while (productsOn(screen).length === 0 && Date.now() < deadline) await sleep(5);
   assert.equal(screen.has('problem'), false);
   assert.deepEqual(productsOn(screen), ['Notebook', 'Mug']);
 });
@@ -353,19 +268,19 @@ test('a read that fails late says nothing when the shop has answered something n
     async 'the products behind a door'(screen) {
       await screen.press('door-physical');
       await screen.press('to-landing');
-      await screen.press('door-earlier');
+      await screen.press('door-purchases');
       screen.type('earlier-code', 'purchase_');
     },
     async 'an earlier purchase'(screen) {
-      await screen.press('door-earlier');
+      await screen.press('door-purchases');
       screen.type('earlier-code', purchase_code);
       await screen.press('open');
       await screen.press('to-landing');
-      await screen.press('door-earlier');
+      await screen.press('door-purchases');
       screen.type('earlier-code', 'purchase_');
     },
     async 'a refusal'(screen) {
-      await screen.press('door-earlier');
+      await screen.press('door-purchases');
       screen.type('earlier-code', 'purchase_wrong');
       await screen.press('open');
       screen.type('earlier-code', 'purchase_');
@@ -387,7 +302,7 @@ test('a read that fails late says nothing when the shop has answered something n
 test('a problem that appears by itself leaves the focus in the field, and one after a press takes it', async (t) => {
   const shop = await openTestShop(t);
   const screen = await openShopPage(t, shop, undefined, {}, true);
-  await screen.press('door-earlier');
+  await screen.press('door-purchases');
   screen.type('earlier-code', 'purchase_');
   screen.errorsAfterHold.find_products = { code: 'server_unavailable' };
   screen.firstRead.release();
@@ -411,7 +326,7 @@ test('when there are no products to show, the page says why, also after an earli
   const { purchase_code } = await fillCart(shop, { [ebookId]: 1 });
   const { errors, ...screen } = await openShopPage(t, shop, undefined, { find_products: { code: 'server_unavailable' } });
   await sleep(100);
-  await screen.press('door-earlier');
+  await screen.press('door-purchases');
   screen.type('earlier-code', purchase_code);
   await screen.press('open');
   assert.match(screen.part('view-title').textContent, /Your cart/);
@@ -439,7 +354,7 @@ test('a problem is gone once the products arrive, also after an earlier purchase
   for (const opensPurchase of [false, true]) {
     const screen = await openShopPage(t, shop, undefined, {}, true);
     if (opensPurchase) {
-      await screen.press('door-earlier');
+      await screen.press('door-purchases');
       screen.type('earlier-code', purchase_code);
       await screen.press('open');
       await screen.press('to-landing');
@@ -480,7 +395,7 @@ test('after somebody else signed in, products that arrive late do not take that 
   screen.firstRead.release();
   await sleep(100);
   assert.match(screen.part('problem').textContent, /Someone else signed in/);
-  assert.deepEqual(screen.remembered(), { code: null, previousCode: null });
+  assert.deepEqual(screen.remembered(), { code: null, earlierCodes: [] });
 });
 
 test('grey shapes stand where the products will be, and after 10 seconds the page also says that it takes long', async (t) => {
@@ -561,7 +476,7 @@ test('a cart that is made while the first read still waits stays as it is when t
     assert.deepEqual(screen.calls.filter(({ tool }) => tool === 'get_cart' || tool === 'get_order'), []);
     await screen.press('go-to-cart');
     assert.match(screen.part('cart-items').textContent, /E-book/);
-    assert.deepEqual(screen.remembered(), { code, previousCode: null });
+    assert.deepEqual(screen.remembered(), { code, earlierCodes: [] });
   }
 });
 
@@ -570,14 +485,14 @@ test('the terms on the landing page say the same as the notices of the shop', as
   const wordsOnPage = {
     'Tax and delivery are included in the prices.': 'Tax and delivery included',
     'An order cannot be cancelled once it is paid.': 'Orders cannot be cancelled',
-    'A lost purchase code cannot be recovered.': null, // there is no code yet: the page says it beside the code
+    'Without an account, a lost purchase code cannot be recovered.': null, // there is no code yet: the page says it beside the code
   };
   assert.deepEqual(notices, Object.keys(wordsOnPage));
   const screen = await openShopPage(t, await openTestShop(t));
   for (const words of Object.values(wordsOnPage)) if (words) assert.ok(screen.text().includes(words), words);
   await screen.press('door-digital');
   await screen.press(`set-${ebookId}`);
-  assert.match(screen.part('code-panel').textContent, /it cannot be recovered/);
+  assert.match(screen.part('code-panel').textContent, /Save this: it opens this purchase again\. Without an account it cannot be recovered\./);
 });
 
 test('each door shows only its type of product, and Everything and the top bar show all of them', async (t) => {
@@ -646,9 +561,9 @@ test('the view of an earlier purchase opens it, and knows the code of the one be
   const shop = await openTestShop(t);
   const { purchase_code: paidCode } = await placePaidOrder(shop, { [ebookId]: 1 });
   const { purchase_code: cartCode } = await fillCart(shop, { [notebookId]: 1 });
-  const screen = await openShopPage(t, shop, { code: null, previousCode: paidCode });
-  await screen.press('door-earlier');
-  assert.match(screen.part('view-title').textContent, /Open an earlier purchase/);
+  const screen = await openShopPage(t, shop, { code: null, earlierCodes: [paidCode] });
+  await screen.press('door-purchases');
+  assert.match(screen.part('view-title').textContent, /Your purchases/);
   assert.equal(screen.part('earlier-code').value, paidCode);
 
   screen.type('earlier-code', '');
@@ -663,12 +578,12 @@ test('the view of an earlier purchase opens it, and knows the code of the one be
   await screen.press('open');
   assert.match(screen.part('view-title').textContent, /Your cart/);
   await screen.press('to-landing');
-  await screen.press('door-earlier');
+  await screen.press('door-purchases');
   assert.match(screen.text(), /The purchase that is open now then closes/);
   screen.type('earlier-code', paidCode);
   await screen.press('open');
   assert.match(screen.part('view-title').textContent, /Your order is paid/);
-  assert.deepEqual(screen.remembered(), { code: paidCode, previousCode: cartCode });
+  assert.deepEqual(screen.remembered(), { code: paidCode, earlierCodes: [cartCode] });
 });
 
 /** Opens the view of the door "Track an order" and asks for this payment ID. */
@@ -834,8 +749,8 @@ test('a tracked order stays while the same one is asked for again, however its I
 test('tracking touches neither the open purchase nor what the browser remembers', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code: code } = await fillCart(shop, { [notebookId]: 1 });
-  const { payment_id, purchase_code: previousCode } = await placePaidOrder(shop);
-  const screen = await openShopPage(t, shop, { code, previousCode });
+  const { payment_id, purchase_code: earlierCode } = await placePaidOrder(shop);
+  const screen = await openShopPage(t, shop, { code, earlierCodes: [earlierCode] });
   const { purchase } = screen.state();
 
   // While the shop is asked, no other view can open. So the answer never arrives in one.
@@ -853,7 +768,7 @@ test('tracking touches neither the open purchase nor what the browser remembers'
   assert.equal(screen.has('tracked'), true);
 
   assert.deepEqual(screen.state().purchase, purchase);
-  assert.deepEqual(screen.remembered(), { code, previousCode });
+  assert.deepEqual(screen.remembered(), { code, earlierCodes: [earlierCode] });
   await screen.press('to-cart');
   assert.match(screen.part('cart-items').textContent, /Notebook/);
 });
@@ -861,7 +776,7 @@ test('tracking touches neither the open purchase nor what the browser remembers'
 test('a paid order shows its payment ID to copy, and that ID tracks it', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code: code } = await placeOrder(shop, { [ebookId]: 1 });
-  const screen = await openShopPage(t, shop, { code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code, earlierCodes: [] });
   assert.equal(screen.has('payment-id'), false, 'not before it is paid');
   await screen.press('pay');
   const paymentId = screen.part('payment-id').textContent;
@@ -881,7 +796,7 @@ test('a buyer who comes back skips the landing page', async (t) => {
   const { purchase_code: withOrder } = await placeOrder(shop, { [ebookId]: 1 });
   const { purchase_code: withPaidOrder } = await placePaidOrder(shop, { [ebookId]: 1 });
   for (const [code, title] of [[withCart, 'Your cart'], [withOrder, 'Check and pay'], [withPaidOrder, 'Your order is paid']] as const) {
-    const screen = await openShopPage(t, shop, { code, previousCode: null });
+    const screen = await openShopPage(t, shop, { code, earlierCodes: [] });
     assert.equal(screen.part('view-title').textContent, title);
     assert.equal(screen.part('terms-bar').hidden, true);
   }
@@ -897,7 +812,7 @@ test('a new version of the page keeps the buyer at the same door', async (t) => 
     const screen = await openPage(page, mcp!.callTool, {}, hot);
     assert.equal(screen.part('view-title').textContent, 'Services');
     await screen.press(`times-${classId}`);
-    assert.deepEqual({ ...snapshot() }, { ...purchase, previousCode: null, view: 'products', productType: 'service' });
+    assert.deepEqual({ ...snapshot() }, { ...purchase, view: 'products', productType: 'service' });
   }
 });
 
@@ -908,7 +823,7 @@ test('the view about agents says how to connect one, and nothing that is meant f
   assert.match(screen.part('view-title').textContent, /Shop with an AI agent/);
   assert.match(screen.text(), /Show me what the online shop sells/);
   assert.match(screen.text(), /while\s+npm run dev\s+runs there/);
-  assert.match(screen.text(), /Share it only with an agent you trust/);
+  assert.match(screen.text(), /Whoever has the code can use both, and whoever has your eight words can use all your purchases\. Share them only/);
   assertForPeople(screen.text());
   await screen.press('to-products');
   assert.deepEqual(productsOn(screen), productNames);
@@ -917,7 +832,7 @@ test('the view about agents says how to connect one, and nothing that is meant f
 test('the second press of a double click never reaches the button that took the place of the first', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code } = await fillCart(shop, { [ebookId]: 1 });
-  const screen = await openShopPage(t, shop, { code: purchase_code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code: purchase_code, earlierCodes: [] });
 
   await screen.press('checkout');
   screen.pressAtOnce('pay');
@@ -936,7 +851,7 @@ test('the second press of a double click never reaches the button that took the 
 test('a button works at once after the page was drawn again without a change, but not after a change', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code } = await fillCart(shop, { [ebookId]: 1 });
-  const screen = await openShopPage(t, shop, { code: purchase_code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code: purchase_code, earlierCodes: [] });
 
   /** Goes to the products, which are on screen for a second before the shop says how they are now. */
   async function goToProductsAndType(quantity: string) {
@@ -968,7 +883,7 @@ test('the second tap of a double tap never changes the pickup point', async (t) 
   const shop = await openTestShop(t);
   const { purchase_code } = await fillCart(shop, { [notebookId]: 1 });
   await shop.call('checkout', { purchase_code, pickup_point_id: 'old-market' });
-  const screen = await openShopPage(t, shop, { code: purchase_code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code: purchase_code, earlierCodes: [] });
 
   // On a phone, the pickup points appear where "Change the cart" was.
   await screen.press('change-cart');
@@ -980,7 +895,7 @@ test('the second tap of a double tap never changes the pickup point', async (t) 
 test('a message that is shown again counts as a change, because it may scroll the page', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code } = await fillCart(shop, { [notebookId]: 1 });
-  const screen = await openShopPage(t, shop, { code: purchase_code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code: purchase_code, earlierCodes: [] });
   await screen.press('checkout');
   await screen.press('checkout');
   assert.match(screen.text(), /Choose where you want to collect/);
@@ -991,7 +906,7 @@ test('a message that is shown again counts as a change, because it may scroll th
 test('an arrow key chooses a pickup point, also just after the page changed', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code } = await fillCart(shop, { [notebookId]: 1 });
-  const screen = await openShopPage(t, shop, { code: purchase_code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code: purchase_code, earlierCodes: [] });
   await screen.press('checkout');
   assert.match(screen.text(), /Choose where you want to collect/);
 
@@ -1005,7 +920,7 @@ test('an arrow key chooses a pickup point, also just after the page changed', as
 test('what the page said is gone at the next press, whatever is pressed', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code } = await fillCart(shop, { [notebookId]: 1, [ebookId]: 1 });
-  const screen = await openShopPage(t, shop, { code: purchase_code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code: purchase_code, earlierCodes: [] });
   const announced = () => screen.part('announcements').textContent;
 
   await screen.press('checkout');
@@ -1032,7 +947,7 @@ test('what the page said is gone at the next press, whatever is pressed', async 
 test('choosing a pickup point also ends what the page announced before', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code } = await fillCart(shop, { [notebookId]: 1 });
-  const screen = await openShopPage(t, shop, { code: purchase_code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code: purchase_code, earlierCodes: [] });
   screen.type(`quantity-${notebookId}`, '2');
   await screen.press(`set-${notebookId}`);
   assert.equal(screen.part('announcements').textContent, 'Notebook is in the cart.');
@@ -1043,7 +958,7 @@ test('choosing a pickup point also ends what the page announced before', async (
 test('what the page announces after a long wait stays, and only the waiting is gone', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code } = await fillCart(shop, { [ebookId]: 1 });
-  const screen = await openShopPage(t, shop, { code: purchase_code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code: purchase_code, earlierCodes: [] });
   const announced = () => screen.part('announcements').textContent;
 
   async function pressAndWaitLong(id: string, tool: string) {
@@ -1074,7 +989,7 @@ test('what the page announces after a long wait stays, and only the waiting is g
 test('a quantity that the shop refuses at the checkout is explained below its own field', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code } = await fillCart(shop, { [notebookId]: 1 });
-  const screen = await openShopPage(t, shop, { code: purchase_code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code: purchase_code, earlierCodes: [] });
   screen.type(`quantity-${notebookId}`, '99');
   await screen.press('checkout');
   assert.match(screen.part(`form-${notebookId}`).textContent, /"Notebook" has only 25 left/);
@@ -1085,7 +1000,7 @@ test('"Change time" works for a service that is in the cart and no longer for sa
   const shop = await openTestShop(t);
   const { purchase_code } = await fillCart(shop, { [classId]: '2027-01-04T10:00:00+01:00' });
   await shop.db.query('UPDATE products SET is_for_sale = false');
-  const screen = await openShopPage(t, shop, { code: purchase_code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code: purchase_code, earlierCodes: [] });
   await screen.press(`times-${classId}`);
   await screen.press('time-2027-01-05T10:00:00+01:00');
   assert.match(screen.part('view-title').textContent, /Your cart/);
@@ -1098,7 +1013,7 @@ test('a quantity typed for a product that is no longer for sale is saved, and th
   const shop = await openTestShop(t);
   const { purchase_code } = await fillCart(shop, { [notebookId]: 2 });
   await shop.db.query('UPDATE products SET is_for_sale = false');
-  const screen = await openShopPage(t, shop, { code: purchase_code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code: purchase_code, earlierCodes: [] });
   screen.choose('point-old-market');
   screen.type(`quantity-${notebookId}`, '1');
   await screen.press('checkout'); // saves the quantity, and shows the new total first
@@ -1110,7 +1025,7 @@ test('a quantity typed for a product that is no longer for sale is saved, and th
 test('typing 0 for the only product and checking out shows the empty cart, without a word about a total', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code } = await fillCart(shop, { [notebookId]: 1 });
-  const screen = await openShopPage(t, shop, { code: purchase_code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code: purchase_code, earlierCodes: [] });
   screen.type(`quantity-${notebookId}`, '0');
   await screen.press('checkout');
   assert.match(screen.part('view-title').textContent, /Your cart is empty/);
@@ -1121,7 +1036,7 @@ test('typing 0 for the only product and checking out shows the empty cart, witho
 test('a quantity typed while the one before is being saved gives its own total before the checkout', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code } = await fillCart(shop, { [notebookId]: 1 });
-  const screen = await openShopPage(t, shop, { code: purchase_code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code: purchase_code, earlierCodes: [] });
   screen.choose('point-old-market');
   screen.type(`quantity-${notebookId}`, '4');
   const { arrived, release } = screen.hold('set_quantity');
@@ -1141,7 +1056,7 @@ test('a quantity typed while the one before is being saved gives its own total b
 test('the same quantity written in another way is no change', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code } = await fillCart(shop, { [notebookId]: 1 });
-  const screen = await openShopPage(t, shop, { code: purchase_code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code: purchase_code, earlierCodes: [] });
   screen.choose('point-old-market');
   screen.type(`quantity-${notebookId}`, '01');
   await screen.press('checkout');
@@ -1167,7 +1082,7 @@ test('drawing the page again never touches the field that somebody is typing in'
   await screen.press('door-everything');
   await typeWhileDrawing(`quantity-${notebookId}`, 'set_quantity', () => screen.press(`set-${ebookId}`));
   await screen.press('to-landing');
-  await screen.press('door-earlier');
+  await screen.press('door-purchases');
   await typeWhileDrawing('earlier-code', 'get_order', async () => {
     screen.type('earlier-code', 'purchase_wrong');
     await screen.press('open');
@@ -1181,7 +1096,7 @@ test('a late answer never brings back a purchase that the buyer has left', async
     { arrivesAs: 'an answer', errors: {} },
     { arrivesAs: 'a fault', errors: { get_order: { code: 'server_unavailable' } } },
   ]) {
-    const screen = await openShopPage(t, shop, { code: purchase_code, previousCode: null });
+    const screen = await openShopPage(t, shop, { code: purchase_code, earlierCodes: [] });
     assert.match(screen.text(), /On its way/);
 
     const { arrived, release, letThrough } = screen.hold('get_order');
@@ -1198,7 +1113,7 @@ test('a late answer never brings back a purchase that the buyer has left', async
     assert.match(screen.part('view-title').textContent, /One shop for/);
     assert.equal(screen.part('announcements').textContent, '', 'nothing is read aloud about the old parcel');
     assert.equal(screen.part('code-panel').hidden, true);
-    assert.deepEqual(screen.remembered(), { code: null, previousCode: purchase_code });
+    assert.deepEqual(screen.remembered(), { code: null, earlierCodes: [purchase_code] });
     await screen.press('to-cart');
     assert.match(screen.part('view-title').textContent, /Your cart is empty/, 'the new purchase has nothing in its cart yet');
   }
@@ -1207,7 +1122,7 @@ test('a late answer never brings back a purchase that the buyer has left', async
 test('a late look at the parcel never undoes that the buyer has collected it', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code } = await placePaidOrder(shop, { [notebookId]: 1, [ebookId]: 1 });
-  const screen = await openShopPage(t, shop, { code: purchase_code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code: purchase_code, earlierCodes: [] });
 
   const { arrived, release, letThrough } = screen.hold('get_order');
   await screen.letTimePass(61); // the page asks by itself, and the shop answers: still on its way
@@ -1227,7 +1142,7 @@ test('a late look at the parcel never undoes that the buyer has collected it', a
 test('a late failure of the look at the parcel says nothing when the buyer has collected it', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code } = await placePaidOrder(shop, { [notebookId]: 1, [ebookId]: 1 });
-  const screen = await openShopPage(t, shop, { code: purchase_code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code: purchase_code, earlierCodes: [] });
 
   const { arrived, release, letThrough } = screen.hold('get_order');
   screen.errorsAfterHold.get_order = { code: 'server_unavailable' };
@@ -1248,10 +1163,10 @@ test('a late failure of the look at the parcel says nothing when the buyer has c
 test('a fault in the shop keeps the remembered codes, and only a refusal drops the wrong one', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code: code } = await fillCart(shop, { [ebookId]: 1 });
-  const { purchase_code: previousCode } = await placePaidOrder(shop);
-  const { errors, ...screen } = await openShopPage(t, shop, { code, previousCode }, { get_order: fault, get_cart: fault });
+  const { purchase_code: earlierCode } = await placePaidOrder(shop);
+  const { errors, ...screen } = await openShopPage(t, shop, { code, earlierCodes: [earlierCode] }, { get_order: fault, get_cart: fault });
   assert.match(screen.text(), /The shop has a problem/);
-  assert.deepEqual(screen.remembered(), { code, previousCode });
+  assert.deepEqual(screen.remembered(), { code, earlierCodes: [earlierCode] });
   delete errors.get_order;
   delete errors.get_cart;
   await screen.press('try-again');
@@ -1261,7 +1176,7 @@ test('a fault in the shop keeps the remembered codes, and only a refusal drops t
   errors.set_quantity = errors.get_order = errors.get_cart = fault;
   await screen.press(`remove-${ebookId}`);
   assert.match(screen.text(), /The shop has a problem[^]*Your cart/);
-  assert.deepEqual(screen.remembered(), { code, previousCode });
+  assert.deepEqual(screen.remembered(), { code, earlierCodes: [earlierCode] });
   delete errors.set_quantity;
   delete errors.get_order;
   delete errors.get_cart;
@@ -1269,25 +1184,23 @@ test('a fault in the shop keeps the remembered codes, and only a refusal drops t
   assert.equal(screen.has('problem'), false);
   assert.ok(screen.text().includes(code));
 
-  const wrong = await openShopPage(t, shop, { code: 'purchase_wrong', previousCode });
+  const wrong = await openShopPage(t, shop, { code: 'purchase_wrong', earlierCodes: [earlierCode] });
   assert.match(wrong.text(), /cannot be opened again\. No cart or order has this purchase code/);
-  assert.deepEqual(wrong.remembered(), { code: null, previousCode });
+  assert.deepEqual(wrong.remembered(), { code: null, earlierCodes: [earlierCode] });
   assert.equal(wrong.part('earlier-code').value, 'purchase_wrong', 'the code is in the field where it can be corrected');
 });
 
 test('when somebody else signs in, nothing of the purchase stays on the page', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code: code } = await fillCart(shop, { [ebookId]: 1 });
-  const screen = await openShopPage(t, shop, { code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code, earlierCodes: [] });
   screen.errors.checkout = { code: 'user_changed', message: '' };
   await screen.press('checkout');
   assert.match(screen.text(), /Someone else signed in/);
   assert.ok(!screen.text().includes(code));
   assert.equal(screen.has('try-again'), false);
-  assert.deepEqual(screen.remembered(), { code: null, previousCode: null });
+  assert.deepEqual(screen.remembered(), { code: null, earlierCodes: [] });
 });
-
-type ShopPage = Awaited<ReturnType<typeof openShopPage>>;
 
 type LateAnswer = {
   /** The tool whose answer is late. */
@@ -1308,8 +1221,17 @@ async function loseConnection(screen: ShopPage, tool: string, button: string) {
 
 async function typeEarlierCode(screen: ShopPage, code: string) {
   await screen.press('to-landing');
-  await screen.press('door-earlier');
+  await screen.press('door-purchases');
   screen.type('earlier-code', code);
+}
+
+/** Shows the list of a new account. What is open in the page is in it. */
+async function signInToNewAccount(screen: ShopPage, shop: TestShop) {
+  const { account_words } = await shop.call<{ account_words: string }>('create_account');
+  await screen.press('to-landing');
+  await screen.press('door-purchases');
+  screen.type('words', account_words);
+  await screen.press('sign-in');
 }
 
 /** Everything that asks the shop something, by a button or by itself. */
@@ -1362,6 +1284,57 @@ const lateAnswers: Record<string, LateAnswer> = {
       await trackInPage(screen, payment_id); // so an order is on screen already
     },
     ask: (screen) => screen.press('track'),
+  },
+  'getting the first words': {
+    tool: 'create_account',
+    async getReady(screen) {
+      await screen.press('to-landing');
+      await screen.press('door-purchases');
+    },
+    ask: (screen) => screen.press('get-words'),
+  },
+  'saving the purchase in a new account': {
+    tool: 'save_purchase',
+    makePurchase: placePaidOrder,
+    ask: (screen) => screen.press('get-words'),
+  },
+  'signing in': {
+    tool: 'get_purchases',
+    async getReady(screen, shop) {
+      await signInToNewAccount(screen, shop);
+      const { words } = screen.browser.account();
+      await screen.press('sign-out');
+      screen.type('words', words);
+    },
+    ask: (screen) => screen.press('sign-in'),
+  },
+  'the list of the account': {
+    tool: 'get_purchases',
+    makePurchase: fillCart,
+    async getReady(screen, shop) {
+      await signInToNewAccount(screen, shop);
+      await screen.press('to-landing');
+    },
+    ask: (screen) => screen.press('door-purchases'),
+  },
+  'a new cart in the account': {
+    tool: 'create_cart',
+    async getReady(screen, shop) {
+      await signInToNewAccount(screen, shop);
+      await screen.press('to-landing');
+      await screen.press('door-digital');
+    },
+    ask: (screen) => screen.press(`set-${ebookId}`),
+  },
+  'getting new words': { tool: 'create_account', makePurchase: fillCart, getReady: signInToNewAccount, ask: (screen) => screen.press('get-new-words') },
+  'replacing the words': {
+    tool: 'replace_words',
+    makePurchase: fillCart,
+    async getReady(screen, shop) {
+      await signInToNewAccount(screen, shop);
+      await screen.press('get-new-words');
+    },
+    ask: (screen) => screen.press('words-saved'),
   },
   'reading a file': { tool: 'get_file', makePurchase: placePaidOrder, ask: (screen) => screen.press(`read-${ebookId}`) },
   'collecting a parcel': {
@@ -1416,12 +1389,13 @@ const lateEndings: Record<string, object | undefined> = {
 function assertNothingLeft(screen: ShopPage, when: string): void {
   assert.match(screen.text(), /^\s*Online Shop\s+Someone else signed in\s+Reload this page to continue\.\s*$/, when);
   assert.equal(screen.part('announcements').textContent, 'Someone else signed in. Reload this page to continue.', when);
-  assert.deepEqual(screen.remembered(), { code: null, previousCode: null }, when);
-  const { view, purchase, previousCode, times, tracked, typed, message } = screen.state();
+  assert.deepEqual(screen.remembered(), { code: null, earlierCodes: [] }, when);
+  assert.doesNotMatch(screen.browser.text(), /purchase_|[a-z]+ [a-z]+/, `${when}, in the browser`);
+  const { view, purchase, times, tracked, typed, message, account, list, listProblem } = screen.state();
   const emptyPurchase = { code: null, isStarted: false, cart: null, order: null, pickupPointId: null, files: {}, parcelReadyAt: null };
   assert.deepEqual(
-    { view, purchase, previousCode, times, tracked, typed, message },
-    { view: 'waiting', purchase: emptyPurchase, previousCode: null, times: null, tracked: null, typed: {}, message: null },
+    { view, purchase, times, tracked, typed, message, account, list, listProblem },
+    { view: 'waiting', purchase: emptyPurchase, times: null, tracked: null, typed: {}, message: null, account: null, list: null, listProblem: null },
     when,
   );
 }
@@ -1478,6 +1452,17 @@ for (const [name, lateAnswer] of Object.entries(lateAnswers)) {
   });
 }
 
+test('after somebody else signed in, the purchase goes too when the shop never answered this page', async (t) => {
+  const shop = await openTestShop(t);
+  const { purchase_code } = await fillCart(shop);
+  const unavailable = { code: 'server_unavailable' };
+  const screen = await openShopPage(t, shop, { code: purchase_code, earlierCodes: [] }, { find_products: unavailable, get_order: unavailable });
+  screen.errors.find_products = { code: 'user_changed' };
+  await screen.press('try-again');
+  await sleep(100);
+  assertNothingLeft(screen, 'after trying again');
+});
+
 test('after somebody else signed in, a read that waits to try again asks the shop nothing more', async (t) => {
   const shop = await openTestShop(t);
   const { screen, products, late, asking } = await waitForTwoAnswers(t, shop, lateAnswers['opening an earlier order']!);
@@ -1504,7 +1489,7 @@ test('the late answers above cover every tool that the page calls', () => {
 test('a cart without an order opens, also when the Claude app does not pass on why the order was refused', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code: code } = await fillCart(shop, { [ebookId]: 1 });
-  const screen = await openShopPage(t, shop, { code, previousCode: null }, { get_order: { code: 'tool_error', message: 'Refused' } });
+  const screen = await openShopPage(t, shop, { code, earlierCodes: [] }, { get_order: { code: 'tool_error', message: 'Refused' } });
   assert.match(screen.part('view-title').textContent, /Your cart/);
   assert.equal(screen.has('problem'), false);
 });
@@ -1512,7 +1497,7 @@ test('a cart without an order opens, also when the Claude app does not pass on w
 test('the code stays when an agent pays while the page opens the purchase', async (t) => {
   const shop = await openTestShop(t);
   const order = await placeOrder(shop, { [ebookId]: 1 });
-  const remembered = { code: order.purchase_code, previousCode: null };
+  const remembered = { code: order.purchase_code, earlierCodes: [] };
   const { errors, before, ...screen } = await openShopPage(t, shop, remembered, { find_products: { code: 'server_unavailable' } });
   delete errors.find_products;
   before.get_cart = () => shop.call('pay_order', paymentFor(order));
@@ -1524,7 +1509,7 @@ test('the code stays when an agent pays while the page opens the purchase', asyn
 test('the code stays when the shop no longer offers the service whose times are on screen', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code: code } = await fillCart(shop, { [ebookId]: 1 });
-  const { errors, ...screen } = await openShopPage(t, shop, { code, previousCode: null });
+  const { errors, ...screen } = await openShopPage(t, shop, { code, earlierCodes: [] });
   await screen.press('to-products');
   await screen.press(`times-${classId}`);
   errors.set_time = { code: 'server_not_connected' };
@@ -1535,14 +1520,14 @@ test('the code stays when the shop no longer offers the service whose times are 
   await screen.press('try-again');
   assert.match(screen.part('view-title').textContent, /Products/);
   assert.equal(screen.has('problem'), false);
-  assert.deepEqual(screen.remembered(), { code, previousCode: null });
+  assert.deepEqual(screen.remembered(), { code, earlierCodes: [] });
   assert.ok(screen.text().includes(code));
 });
 
 test('a refused checkout keeps the pickup point that the buyer chose last', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code: code } = await fillCart(shop, { [mugId]: 1 });
-  const screen = await openShopPage(t, shop, { code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code, earlierCodes: [] });
   screen.choose('point-old-market');
   await screen.press('checkout');
   await screen.press('change-cart');
@@ -1557,7 +1542,7 @@ test('a refused checkout keeps the pickup point that the buyer chose last', asyn
   assert.equal((await shop.call<OrderResult>('get_order', { purchase_code: code })).pickup_point?.pickup_point_id, 'north-station');
 
   // A buyer who comes back has chosen nothing on this page yet, and finds the choice of the last checkout.
-  const later = await openShopPage(t, shop, { code, previousCode: null });
+  const later = await openShopPage(t, shop, { code, earlierCodes: [] });
   await later.press('change-cart');
   assert.equal(later.part('point-north-station').checked, true);
 });
@@ -1566,7 +1551,7 @@ test('typing during a checkout does not change the quantities that were there at
   const shop = await openTestShop(t);
   const { purchase_code: code } = await fillCart(shop, { [mugId]: 1, [notebookId]: 1 });
   await shop.db.query('UPDATE products SET stock = 9 WHERE id = $1', [mugId]);
-  const screen = await openShopPage(t, shop, { code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code, earlierCodes: [] });
   screen.type(`quantity-${mugId}`, '3');
   screen.type(`quantity-${notebookId}`, '4');
   const { release } = screen.hold('set_quantity');
@@ -1582,7 +1567,7 @@ test('typing during a checkout does not change the quantities that were there at
 test('trying a declined payment shows the order when an agent has already paid it', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code: code } = await fillCart(shop, { [ebookId]: 1 });
-  const screen = await openShopPage(t, shop, { code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code, earlierCodes: [] });
   await screen.press('checkout');
   await shop.call('pay_order', paymentFor(await shop.call<OrderResult>('get_order', { purchase_code: code })));
   await screen.press('pay-declined');
@@ -1592,13 +1577,14 @@ test('trying a declined payment shows the order when an agent has already paid i
 test('at the end of the countdown the page asks once, and waits for the answer', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code: code } = await placePaidOrder(shop, { [notebookId]: 1 });
-  const screen = await openShopPage(t, shop, { code, previousCode: null });
+  const screen = await openShopPage(t, shop, { code, earlierCodes: [] });
   const countRequests = () => screen.calls.filter(({ tool }) => tool === 'get_order').length;
   const before = countRequests();
-  const { release } = screen.hold('get_order');
+  const { arrived, release } = screen.hold('get_order');
   await screen.letTimePass(61);
   for (let second = 0; second < 3; second++) await screen.letTimePass(1);
   assert.equal(countRequests(), before + 1);
+  await arrived;
 
   // The shop says that the parcel is still on its way, so the page counts down again and then asks again.
   release();
@@ -1611,13 +1597,13 @@ test('at the end of the countdown the page asks once, and waits for the answer',
 test('going to the products also notices that somebody else signed in', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code: code } = await fillCart(shop, { [ebookId]: 1 });
-  const { errors, ...screen } = await openShopPage(t, shop, { code, previousCode: null });
+  const { errors, ...screen } = await openShopPage(t, shop, { code, earlierCodes: [] });
   errors.find_products = { code: 'user_changed' };
   await screen.press('to-products');
   await sleep(100); // no button waits for this answer
   assert.match(screen.text(), /Someone else signed in/);
   assert.ok(!screen.text().includes(code));
-  assert.deepEqual(screen.remembered(), { code: null, previousCode: null });
+  assert.deepEqual(screen.remembered(), { code: null, earlierCodes: [] });
 });
 
 test('for a status that the page does not know, it shows the status and nothing that is meant for agents', async (t) => {
@@ -1629,7 +1615,7 @@ test('for a status that the page does not know, it shows the status and nothing 
     if (tool === 'get_order') answer.payload.items[0]!.status = 'waiting_for_print';
     return answer;
   };
-  const screen = await openPage(page, callNewerShop, { code, previousCode: null });
+  const screen = await openPage(page, callNewerShop, { code, earlierCodes: [] });
   assert.match(screen.text(), /Waiting for print/);
   assertForPeople(screen.text());
 });

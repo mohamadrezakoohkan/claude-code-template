@@ -3,7 +3,7 @@
 The user asked for open questions to be answered this way while they are away. These are the recommended choices.
 
 ## Code and cart
-1. One random private code (at least 128 bits) opens one cart and its one order. Show it with "save this, it cannot be recovered".
+1. One random private code (at least 128 bits) opens one cart and its one order. Without an account it cannot be recovered, and whoever gets it reads that.
 2. Buyers set a quantity rather than add to it. Repeating a call changes nothing, and 0 removes the line.
 3. Digital: quantity 0 or 1. Physical: a whole number up to current stock; above that, refuse and say how many are left. Service: one time per service; choosing another replaces it.
 4. Never ask for or store a name, email, address or note.
@@ -34,7 +34,7 @@ The sample products are plain and fit any shop: an e-book, a notebook, a mug, a 
 18. Each order line shows its type, its status and the next action.
 
 ## Tracking
-Every paid order has a payment ID, made when it is paid. It answers one question: how far is this order? It can be shared, because it can only look, and the buyer reads first what it shows. The purchase code stays the only key.
+Every paid order has a payment ID, made when it is paid. It answers one question: how far is this order? It can be shared, because it can only look, and the buyer reads first what it shows. It never opens anything: that takes the purchase code or the account.
 
 - **It looks like** `PAY-7K3M-9QTX-2BHD-W5RN`: 16 random characters, never I, L, O or U. Nobody can guess one. Only its letters and digits count, so capitals, spaces, dashes and anything pasted along, such as a full stop, do not matter. O counts as 0, and I and L count as 1.
 - **It shows** when the order was paid, and per item the name, type, quantity and status, with the pickup point and the times of a parcel, and the time and place of a service.
@@ -42,6 +42,35 @@ Every paid order has a payment ID, made when it is paid. It answers one question
 - **Buyers get it** with the paid order. Orders from before it existed have one too.
 - **Every wrong value gets the same answer:** "No paid order has this payment ID. Check it and try again."
 - An agent does the same with `track_order`.
+
+## Account
+Decided by the owner: a buyer can keep one thing that opens every purchase, on any device and through any agent. An account is optional and only eight words: no name, no email. Whoever has the words has everything in it.
+
+- **The shop picks the words,** at random, from the public English list of BIP 39 (2,048 words). Buyers never choose them: a choice that is taken would hand over the account of somebody else. If a set exists already, the shop draws again and says nothing about it.
+- **It is a key ring.** Each purchase keeps its own code, which is what a buyer shows at a booking. Whoever has a code can add that purchase to their own account, so a purchase can be in more than one, and nobody can take it out of another one.
+- **Reading the words:** only letters count, so capitals, numbers, commas and line breaks do not matter. The order does.
+- **Every wrong set gets the same answer:** "These words do not open an account." It never says which word is wrong.
+- **The shop keeps only a SHA-256 fingerprint** of the words. They are in no log and in no answer, except the one that makes them.
+- **New words** at any time, in two steps: make a new account, then move everything to it. The old words work until the buyer has the new ones and says so, so a lost answer locks nobody out, and moving again is safe. Words that were replaced never open anything again, for nobody.
+- **Mixed-up words are refused:** moving an account with nothing in it to one that has purchases changes nothing, because then the old and the new words were swapped.
+- **New words do not change purchase codes.** A code that somebody already has keeps working, and the page says so.
+- **Everything bought before joins.** Getting words and signing in put every purchase that this browser remembers in the account, not only the last one.
+- **Buying never depends on it.** Without an account, or with words that stopped working, everything can be bought as before.
+- **Lost words cannot be recovered.** Later, when the shop is online, email may do that: ask the owner first.
+
+| Tool | Takes | Gives |
+| --- | --- | --- |
+| `create_account` | nothing | the eight words of a new, empty account |
+| `save_purchase` | the words, a purchase code | the list, with this purchase in it |
+| `get_purchases` | the words | the list |
+| `replace_words` | the words, the words of a new account | the list, now in the new account |
+| `create_cart` | the words, if the buyer has them | a purchase that is in the account from the start |
+
+The list has the newest purchase first: its code, what is in it, the total, and when it was paid or that it is not. Purchases with nothing in them are left out. An agent makes an account only when the buyer asks for one, and replaces words only after the buyer says that the new ones are saved.
+
+**Why this may be our own work:** it is the purchase code again, for more than one purchase. The shop makes one random secret of 88 bits; nobody chooses a password, and there is no personal data, reset or session to attack. As soon as buyers choose words, recover them by email or pay real money, use a proven provider.
+
+**Known limit:** when somebody else signs in to Claude while the page is closed, this browser still has the words, as it has the purchase codes. Solve that before the page is shared with anyone.
 
 ## Service times
 19. Monday to Friday, starting on the hour from 10:00 to 15:00, 60 minutes each, for 14 days including today. Show only free times that have not started. One buyer per time.
@@ -52,7 +81,7 @@ Every paid order has a payment ID, made when it is paid. It answers one question
     - label: "Monday 4 January 2027, 15:00-16:00, Madrid time (UTC+1)"
 
 ## Notices
-Before the cart, and again before payment: tax and delivery are included; orders cannot be cancelled. As soon as there is a code, and again before payment: a lost code cannot be recovered.
+Before the cart, and again before payment: tax and delivery are included; orders cannot be cancelled. As soon as there is a code, and again before payment: without an account, a lost code cannot be recovered.
 
 ## Order of work
 E-book, then physical, then services with mixed carts, then the page. One tested commit and push each. After services, give a fresh agent only the tool descriptions and ask it to buy each type.

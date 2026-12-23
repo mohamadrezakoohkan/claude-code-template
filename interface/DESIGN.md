@@ -124,7 +124,8 @@ The whole drawing also has to be clear at 64 px, because the cart and the order 
   the page as the next step. The `next_action` of the shop is for AI agents: never show it. For a status that the page
   does not know, it shows only the name of the status, such as "Waiting for print".
 - Something that is broken is not a refusal: it is not two texts. Then the page says so in its own words.
-- Use the same word for the same thing everywhere: product, cart, order, parcel, purchase code, payment ID.
+- Use the same word for the same thing everywhere: product, cart, order, parcel, purchase code, payment ID,
+  eight words.
 
 ## Components
 
@@ -153,7 +154,7 @@ States of all three: normal, focus, busy, unavailable. While busy, a button keep
 
 | Component | What it is for | Rules |
 | --- | --- | --- |
-| **Field** | A quantity, a purchase code or a payment ID | The label is always visible above it. A problem appears right below it. Redrawing the page never replaces the field or changes what is being typed |
+| **Field** | A quantity, a purchase code, a payment ID or the eight words | The label is always visible above it. For the eight words it has room for all of them on a phone, and Enter sends them. A problem appears right below it. Redrawing the page never replaces the field or changes what is being typed |
 | **Option list** | One choice from a few, such as a pickup point | All options visible, never a drop-down menu. The whole row can be pressed. The chosen one has an indigo border and a mark |
 | **Time picker** | One free time of a service | Days as headings, times as options below or beside them. Shows the last day listed. As many times in a row as fit with a mark beside them. Pressing a time chooses it at once. The chosen time is repeated in full |
 
@@ -162,7 +163,7 @@ States of all three: normal, focus, busy, unavailable. While busy, a button keep
 | Component | What it is for | Rules |
 | --- | --- | --- |
 | **Terms bar** | The two terms that cost the buyer something in other shops | Above the top bar, on the landing page only: "Tax and delivery included · No account needed". Main action colours, caption size. One line; where it does not fit, it breaks between the two terms, and inside a term only when enlarged text makes that one too wide |
-| **Top bar** | Moving around | The name of the shop, which leads to the landing page, then Products and Cart. On the landing page only the name and Cart: its doors lead to the products. After payment only the name, which leads nowhere: the order is all there is to do |
+| **Top bar** | Moving around | The name of the shop, which leads to the landing page, then Products and Cart. On the landing page only the name and Cart: its doors lead to the products. After payment only the name, which leads nowhere: the ways on stand below the order |
 | **Door** | A way in from the landing page | Picture on its own background, name, one line on how you receive it, and an arrow. The whole door is one link-like button. Beside the picture on a phone, below it from 720 px |
 | **Small door** | A way in that is not about products | A row with a small icon, name, one line and an arrow, between thin lines. Below the doors, three in a row from 1000 px |
 | **Terms footer** | The terms a buyer has to know before the cart | At the end of the landing page, on a soft surface: "Payment is simulated: no real money" and "Orders cannot be cancelled" |
@@ -172,7 +173,9 @@ States of all three: normal, focus, busy, unavailable. While busy, a button keep
 | **Item row** | One product in the cart or the order | Small picture, name, type, quantity and price, then the details of its type, then its actions |
 | **Order summary** | The last look before the next step | The total in heading size, the notices, then the main button. A quantity that was typed but not saved is saved first, and the new total is shown before the checkout. When the shop refuses that quantity, the message stands below its field |
 | **Status** | How far an item is | A short word on a small coloured surface. Done: In your cart, Paid, Booked, Ready, Collected. Attention: On its way. Soft surface: Sold out, Finished |
-| **Purchase code** | The only key to a purchase | The full code, a Copy button and "Save this, it cannot be recovered". Visible from the first product until the end |
+| **Purchase code** | The key to one purchase | The full code and a Copy button. Visible from the first product until the end, except while the eight words are shown: one secret at a time. Below it: "Save this: it opens this purchase again. Without an account it cannot be recovered." Only when the purchase is in the account, and the buyer has said "I saved them" or has typed the words to sign in: "Your eight words open this purchase too." |
+| **Eight words** | The key to all purchases | The words in reading order with their numbers, two in a row on a phone and four from 720 px, and a Copy button. Enlarged text puts fewer in a row, so no word is ever broken. Shown once, when they are new |
+| **Purchase row** | One purchase in the list | What is in it, the total, "Paid" with the time or "Not paid yet", and a secondary button Open. A quantity is shown from two: "Notebook, 2 pieces" |
 | **Payment ID** | Following an order without its key | On the paid order, below the total: the full ID, "Follow this order with it, or share it. It shows what you bought, how far it is, and where and when you receive it. It cannot open or change anything." and a Copy button |
 
 ### Feedback
@@ -218,7 +221,7 @@ shop pillars in `CLAUDE.md`. From top to bottom:
    | Small door | Its line | Its icon |
    | --- | --- | --- |
    | Track an order | With your payment ID | A place on a map |
-   | Open an earlier purchase | With your purchase code | A clock |
+   | Your purchases | With your eight words or a purchase code. Signed in: "You are signed in" | A clock |
    | Shop with an AI agent | See how to connect one | A speech bubble |
 
 5. **Terms footer.**
@@ -238,7 +241,53 @@ connection card stands above it.
   collected parcel shows when it was collected. An older order goes away at once when another ID is asked for, and stays
   when the same one is asked for again. A screen reader hears how far each part is. Tracking never touches the purchase
   that is open, and the browser does not save the ID. The words fit anybody who looks: "Parcel", not "Your parcel".
-- **Open an earlier purchase** is a view of its own: the field for the code and the button Open.
+- **Your purchases** is a view of its own. A card "Open one purchase" always has the field for a purchase code and the
+  button Open.
+  - **Signed out,** above it a card "Sign in": the field "Your eight words" with "In the order you wrote them down.
+    Capitals, commas and numbers do not matter.", and the main button Sign in. When this browser has a purchase, it also
+    says how many join, so that a buyer on a shared computer notices those of somebody else: "1 purchase of this browser
+    joins your account." or "3 purchases of this browser join your account." Below both cards "No words yet?": "An account
+    here is only eight words: no name, no email. They open all your purchases, also in another browser or with an AI
+    agent. You can always buy without them." and the secondary button "Get eight words".
+  - **Signed in,** above it "You are signed in, also after you close this page. On a computer that others use, sign
+    out.", then a purchase row for each purchase, or "Nothing here yet. What you buy now comes here by itself." The card
+    says "It joins this list." Below it the secondary buttons "Get new words" and "Sign out". When the browser
+    does not keep these words, because it keeps nothing or is full: "You are signed in until this page closes. This
+    browser does not remember it." instead.
+  - **Signing out after "Not now"** would leave nobody with the words. So the first press only says "Nobody wrote down the
+    eight words. After you sign out, only the purchase codes open these purchases. Get new words first." and the button
+    becomes "Sign out anyway".
+  - **When the account fails** and the shop does not: "The account does not work right now. Wait a moment, then try again.
+    You can buy without it." In place of the list it has a button Try again.
+- **Your eight words** is a view of its own, for new words only. Below the words: "Write these words down, in this order.
+  Whoever has them has all your purchases. This is the only time you see them: nobody can give them to you again, not
+  even the shop." The main button is "I saved them". It comes back after a reload until the buyer has chosen.
+  - **The first words** already open the purchases of this browser when they appear. The quiet button is "Not now".
+  - **New words** wait for the buyer: "Your old words work until you press the button. After that only these do. A
+    purchase code that somebody already has keeps working." The quiet button is "Keep my old words".
+  - **When the answer to "I saved them" gets lost,** the shop may have replaced the old words already. So that text and
+    "Keep my old words" go away. The quiet button is then "Sign out". Its first press only says "The shop has not answered
+    yet which words work, the old or the new ones. Keep both: if one set shows nothing, use the other one." and the button
+    becomes "Sign out anyway". After "Not now" for the first words it says "Nobody wrote down the old words, and the shop
+    has not answered yet whether the new ones work. After you sign out, maybe only the purchase codes open these
+    purchases. Press "I saved them" again first."
+- **The browser remembers every purchase** that was started in it, also after "Start a new purchase", and all of them join
+  an account. They leave the browser only together with that account: when the buyer signs out, or when its words stop
+  working. When somebody else signs in to Claude, the purchases and the words of the person before go as soon as an open
+  page hears of it from Claude. What the next person has started stays.
+- **The paid order** offers the account, buying never does. Not in an account: "Eight words open all your purchases, so
+  you need no codes.", "Get eight words" and the quiet button "I have eight words", which leads to the sign-in, so that
+  nobody ends up with a second set. In the account: "This order is in your purchases." and "Your purchases", and
+  under "Start a new purchase": "This one stays in your purchases." Signed in, but not known to be in the account: only
+  "Your purchases", where it joins.
+- **Signed out by itself,** because the words were replaced elsewhere: what the buyer was doing goes on, in every tab, with
+  the purchase that is open. The other purchases of the account leave the browser, so that they never join the account of
+  the next person. The
+  card "Sign in" then starts with "This browser is signed out: its words do not open an account any more. Sign in with
+  your newest words.", also after a reload, until the buyer signs in.
+- **Every tab is the same:** signing in or out in one tab counts in all of them, once a busy button is done. Signing out
+  takes only what is known to be in the account out of the browser. When a tab of the person before takes their words
+  away, the next person keeps what they started meanwhile.
 - **Shop with an AI agent** is a view of its own, with text only: what an agent can do here, how to ask Claude, and how
   another agent connects.
 
