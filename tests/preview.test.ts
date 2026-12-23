@@ -9,6 +9,7 @@ import { Pool } from './preview/pg-stand-in.ts';
 import { openShopOnPglite } from './preview/shop-on-pglite.ts';
 import {
   classId,
+  type CodeResult,
   ebookId,
   notebookId,
   type OrderResult,
@@ -61,7 +62,7 @@ test('the shop works on the database of the preview: a mixed purchase, refusals 
   assert.deepEqual(await readStockAndPayments(), { stock: 23, payments: '1' });
 });
 
-test('an account works on the database of the preview: words, purchases, new words and refusals', async (t) => {
+test('an account works on the database of the preview: words, purchases, new words, a new code and refusals', async (t) => {
   const shop = toolCallsOf((await openShopOnPglite(await openDatabase(t), 0, () => testNow)).client);
   const createAccount = async () => (await shop.call<{ account_words: string }>('create_account')).account_words;
   const [old_words, new_words] = [await createAccount(), await createAccount()];
@@ -83,6 +84,16 @@ test('an account works on the database of the preview: words, purchases, new wor
   assert.deepEqual(await shop.call('replace_words', replacement), replaced);
   assert.deepEqual(await shop.call('get_purchases', { account_words: new_words }), saved);
   assert.match(await shop.callAndFail('create_cart', { account_words: old_words }), /do not open an account/);
+
+  // Only the class was started in the account.
+  const { purchase_code: newCode } = await shop.call<CodeResult>('replace_code', { account_words: new_words, purchase_code });
+  assert.notEqual(newCode, purchase_code);
+  assert.equal((await shop.call<CodeResult>('replace_code', { account_words: new_words, purchase_code })).purchase_code, newCode);
+  assert.match(await shop.callAndFail('get_cart', { purchase_code }), /was replaced/);
+  const { purchase_code: bookCode } = order;
+  assert.match(await shop.callAndFail('replace_code', { account_words: new_words, purchase_code: bookCode }), /started in can get a new code/);
+  const { purchases } = await shop.call<PurchasesResult>('get_purchases', { account_words: new_words });
+  assert.deepEqual(purchases.map((purchase) => purchase.purchase_code), [newCode, bookCode]);
 });
 
 test('orders that a browser stored before payment IDs existed each get one of their own', async (t) => {

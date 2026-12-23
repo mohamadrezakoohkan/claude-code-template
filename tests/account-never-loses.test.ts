@@ -328,6 +328,37 @@ test('a purchase that did not fit in the browser, nor join the account, stays op
   assert.match(full.text(), /Save this: it opens this purchase again/);
 });
 
+test('signing out in another tab also closes an order whose code did not fit in the browser, and takes nothing that is not in the account', async (t) => {
+  const shop = await openTestShop(t);
+  const words = await createAccount(shop);
+  const { purchase_code: code } = await placePaidOrder(shop, undefined, words);
+  const { purchase_code: notInAccount } = await fillCart(shop);
+  const browser = new FullBrowser();
+  const full = await openShopPage(t, shop, browser);
+  await signInWithout(full, words, []);
+  const other = await openShopPage(t, shop, browser);
+  await other.press('door-purchases');
+  browser.isFull = true;
+  full.errors.save_purchase = { code: 'server_unavailable' };
+  for (const one of [notInAccount, code]) {
+    await full.press('to-landing');
+    await full.press('door-purchases');
+    full.type('earlier-code', one);
+    await full.press('open');
+  }
+  assert.match(full.text(), /Your order is paid/);
+  assert.equal(browser.remembered().code, null, 'the browser had no room for it');
+
+  await other.press('sign-out');
+  await sleep(50);
+  assert.equal(full.state().account, null);
+  assert.ok(!full.text().includes(code), 'the next person at this computer does not see it');
+  await full.press('to-landing');
+  await full.press('door-purchases');
+  assert.equal(full.part('earlier-code').value, notInAccount);
+  assert.match(full.text(), /1 purchase of this browser joins your account\./);
+});
+
 test('"Your purchases" on a paid order puts it in the account, and the purchase before it too', async (t) => {
   const shop = await openTestShop(t);
   const words = await createAccount(shop);

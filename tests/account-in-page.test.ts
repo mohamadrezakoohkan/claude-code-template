@@ -3,15 +3,19 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Browser, openPage } from './page-without-browser.ts';
+import { Browser, type CallTool, openPage } from './page-without-browser.ts';
 import { assertForPeople, fault, openShopPage, page, openStandIn, type ShopPage, toolError, useMcp } from './shop-page.ts';
 import {
   type CartResult,
+  countRows,
   ebookId,
   fillCart,
+  letTimePass,
   mugId,
   notebookId,
   openTestShop,
+  paymentFor,
+  placeOrder,
   placePaidOrder,
   type PurchasesResult,
   type TestShop,
@@ -102,12 +106,16 @@ function assertOneSecret(screen: Screen) {
   assert.doesNotMatch(screen.text(), /purchase_/);
 }
 
-/** Nothing on the screen, in the page or in the browser tells what is in the account, or opens it. */
-function assertSignedOut(screen: Screen, words: string, codes: string[], when: string) {
+function assertForgotten(screen: Screen, secrets: string[], when: string) {
   const known = { screen: screen.text(), page: JSON.stringify(screen.state()), browser: screen.browser.text() };
   for (const [place, text] of Object.entries(known)) {
-    for (const secret of [words, ...codes]) assert.ok(!text.includes(secret), `${when}, in the ${place}`);
+    for (const secret of secrets) assert.ok(!text.includes(secret), `${when}, in the ${place}`);
   }
+}
+
+/** Nothing on the screen, in the page or in the browser tells what is in the account, or opens it. */
+function assertSignedOut(screen: Screen, words: string, codes: string[], when: string) {
+  assertForgotten(screen, [words, ...codes], when);
   assert.equal(screen.state().account, null, when);
   assert.equal(screen.browser.account(), null, when);
 }
@@ -184,7 +192,7 @@ test('new words wait until the buyer has them, and the old ones work until then'
 
   await screen.press('get-new-words');
   const unused = wordsOn(screen);
-  assert.match(screen.text(), /Your old words work until you press the button\. After that only these do\. A purchase code that somebody already has keeps working\./);
+  assert.match(screen.text(), /Your old words work until you press the button\. After that only these do\. A purchase code that somebody already has keeps working\. Your purchases show where you can get a new one\./);
   const reopened = await openShopPage(t, shop, screen.browser);
   assert.equal(wordsOn(reopened), unused, 'they come back after a reload');
   await reopened.press('no-words');
@@ -1038,4 +1046,385 @@ test('drawing the page again never touches the words that somebody is typing', a
   assert.equal(screen.part('words'), fieldBefore);
   assert.equal(screen.part('words').value, 'one two');
   assert.equal(screen.document.activeElement, fieldBefore);
+});
+
+// ---------------------------------------------------------------- A new code for a purchase
+
+/**
+ * Presses "Get a new code" twice, because the first press only says what stops working. The focus is then at the button
+ * that opens the purchase with its new code. Returns that code.
+ */
+async function getNewCode(screen: Screen, code: string): Promise<string> {
+  await screen.press(`new-code-${code}`);
+  await screen.press(`new-code-${code}`);
+  return screen.document.activeElement.id.replace('open-', '');
+}
+
+/** Opens a page that is signed in, with one paid order in the list that was started in its account. */
+async function openWithPaidOrder(t: TestContext, shop: TestShop, contents?: Record<string, number>) {
+  const words = await createAccount(shop);
+  const { purchase_code: code } = await placePaidOrder(shop, contents, words);
+  const screen = await openWith(t, shop);
+  await signIn(screen, words);
+  return { screen, words, code };
+}
+
+test('"Get a new code" is only at a paid purchase that was started in the account, and only when the buyer has the words', async (t) => {
+  const shop = await openTestShop(t);
+  const words = await createAccount(shop, (await placePaidOrder(shop)).purchase_code);
+  const { purchase_code: startedHere } = await placePaidOrder(shop, { [notebookId]: 1 }, words);
+  await fillCart(shop, undefined, words); // not paid
+  const assertButtons = (screen: Pick<Screen, 'state' | 'has'>, count: number, expected: string[]) => {
+    const codes: string[] = screen.state().list.map((purchase: { purchase_code: string }) => purchase.purchase_code);
+    assert.equal(codes.length, count);
+    assert.deepEqual(codes.filter((code) => screen.has(`new-code-${code}`)), expected);
+  };
+  const screen = await openWith(t, shop);
+  await signIn(screen, words);
+  assertButtons(screen, 3, [startedHere]);
+
+  // An older shop does not say which purchase was started in the account.
+  const mcp = await useMcp(await openStandIn(t, shop));
+  const callOlderShop: CallTool = async (server, tool, input) => {
+    const answer = await mcp!.callTool<Partial<PurchasesResult>>(server, tool, input);
+    for (const purchase of answer.payload.purchases ?? []) delete (purchase as Partial<typeof purchase>).can_replace_code;
+    return answer;
+  };
+  const older = await openPage(page, callOlderShop, screen.browser);
+  await older.press('door-purchases');
+  assertButtons(older, 3, []);
+
+  // After "Not now" nobody has the words. The code that the buyer saved is then the only way back.
+  const careless = await openWith(t, shop, (await placePaidOrder(shop)).purchase_code);
+  for (const id of ['get-words', 'no-words', 'new-purchase', 'door-digital', `set-${ebookId}`, 'go-to-cart', 'checkout', 'pay']) await careless.press(id);
+  const { code } = careless.remembered();
+  await showPurchases(careless);
+  assertButtons(careless, 2, []);
+  await careless.press('get-new-words');
+  await careless.press('words-saved');
+  assertButtons(careless, 2, [code]);
+});
+
+test('a new code takes two presses: the first changes nothing, and after the second "Open" shows the new code', async (t) => {
+  const shop = await openTestShop(t);
+  const { screen, code } = await openWithPaidOrder(t, shop);
+  const row = () => screen.part('purchases').textContent;
+  await screen.press(`new-code-${code}`);
+  assert.match(
+    row(),
+    /Open\s+Get a new code anyway\s+The code of this purchase then stops working for everybody, also in your own notes and in links, and the purchase leaves every other account\. If somebody saw your eight words too, get new words first: whoever has the words sees the new code\./,
+  );
+  await showPurchases(screen);
+  assert.match(row(), /Open\s+Get a new code\s*$/, 'the buyer went away, and reads it again before the next try');
+  assert.equal(screen.calls.some(({ tool }) => tool === 'replace_code'), false);
+
+  const newCode = await getNewCode(screen, code);
+  assert.match(newCode, /^purchase_[0-9a-f]{32}$/);
+  assert.notEqual(newCode, code);
+  assert.match(
+    row(),
+    /Open\s+Get a new code\s+This purchase has a new code: open it to see it\. The old one does not open anything any more\. The payment ID stays the same: whoever has it can still follow the order\./,
+  );
+  assertForPeople(screen.text());
+  assert.match(await shop.callAndFail('get_order', { purchase_code: code }), /was replaced/);
+  await screen.press(`open-${newCode}`);
+  assert.match(titleOf(screen), /Your order is paid/);
+  assert.equal(screen.part('code').textContent, newCode);
+  assert.deepEqual(screen.remembered(), { code: newCode, earlierCodes: [] });
+});
+
+test('when the answer with the new code gets lost, pressing again gives that code', async (t) => {
+  const shop = await openTestShop(t);
+  const { screen, code } = await openWithPaidOrder(t, shop);
+  const { arrived, release, letThrough } = screen.hold('replace_code');
+  screen.errorsAfterHold.replace_code = { code: 'server_unavailable' };
+  await screen.press(`new-code-${code}`);
+  const asking = screen.press(`new-code-${code}`);
+  await arrived;
+  letThrough();
+  release();
+  await asking;
+  assert.match(screen.text(), accountFails);
+  assert.match(await shop.callAndFail('get_order', { purchase_code: code }), /was replaced/, 'the shop did it');
+
+  assert.match(screen.part(`new-code-${code}`).textContent, /Get a new code anyway/);
+  await screen.press(`new-code-${code}`);
+  const [{ purchase_code: newCode }] = screen.state().list;
+  assert.equal(await countRows(shop, 'replaced_codes'), 1);
+  await screen.press(`open-${newCode}`);
+  assert.match(titleOf(screen), /Your order is paid/);
+  assert.equal(screen.part('code').textContent, newCode);
+});
+
+test('signing out after a new code leaves neither code in the browser, whichever tab does it', async (t) => {
+  const shop = await openTestShop(t);
+  for (const signsOutHere of [true, false]) {
+    const { screen, words, code } = await openWithPaidOrder(t, shop);
+    const other = await openShopPage(t, shop, screen.browser);
+    await showPurchases(other);
+    await other.press(`open-${code}`);
+    const newCode = await getNewCode(screen, code);
+    screen.errors.get_purchases = { code: 'server_unavailable' }; // the page knows without the list that it is in the account
+    await screen.press(`open-${newCode}`);
+    await hearOtherTabs(other);
+    assert.match(titleOf(other), /Your order is paid/, 'with the old code');
+
+    const [tab, lastTab] = signsOutHere ? [screen, other] : [other, screen];
+    await showPurchases(tab);
+    await tab.press('sign-out');
+    await hearOtherTabs(lastTab);
+    for (const one of [tab, lastTab]) assertSignedOut(one, words, [code, newCode], signsOutHere ? 'in this tab' : 'in the other tab');
+  }
+});
+
+test('a tab that still has the order open with its old code closes it, and the list there has the order', async (t) => {
+  const shop = await openTestShop(t);
+  const { screen, code } = await openWithPaidOrder(t, shop, { [notebookId]: 1 });
+  await letTimePass(shop, 61);
+  const other = await openShopPage(t, shop, screen.browser);
+  await showPurchases(other);
+  await other.press(`open-${code}`);
+  const newCode = await getNewCode(screen, code);
+
+  await other.press('collect');
+  await waitForList(other);
+  assert.match(
+    other.text(),
+    /Your purchases\s+The purchase that was open here is closed: its code does not work any more\. This purchase code was replaced, so it does not open anything any more\. The account that the purchase was started in shows the new one\. The code that does not work is in the field below\./,
+  );
+  assert.equal(other.part('code-panel').hidden, true, 'nobody saves a code that opens nothing');
+  assert.equal(other.part('earlier-code').value, code);
+  assert.ok(!other.browser.text().includes(`"code":"${code}"`));
+  await other.press(`open-${newCode}`);
+  await other.press('collect');
+  assert.match(other.part('parcel').textContent, /Collected on/);
+});
+
+test('a tab that still has the old code in its list reads the list again at "Open", and then opens the order', async (t) => {
+  const shop = await openTestShop(t);
+  const { screen, code } = await openWithPaidOrder(t, shop);
+  const other = await openShopPage(t, shop, screen.browser);
+  await showPurchases(other);
+  const newCode = await getNewCode(screen, code);
+  await hearOtherTabs(other);
+  await other.press(`open-${code}`);
+  await waitForList(other);
+  assert.match(other.text(), /Your purchases\s+This purchase code was replaced, so it does not open anything any more\./);
+  await other.press(`open-${newCode}`);
+  assert.match(titleOf(other), /Your order is paid/);
+  assert.equal(other.part('code').textContent, newCode);
+});
+
+test('a refused "Open" closes the cart that is open with that code: it was paid elsewhere, and then got a new code', async (t) => {
+  const shop = await openTestShop(t);
+  const words = await createAccount(shop);
+  const order = await placeOrder(shop, undefined, words);
+  const { purchase_code: code } = order;
+  const screen = await openWith(t, shop, code);
+  await signIn(screen, words);
+  await shop.call('pay_order', paymentFor(order));
+  await showPurchases(screen);
+  assert.equal(screen.part('code').textContent, code);
+  await shop.call('replace_code', { account_words: words, purchase_code: code });
+
+  await screen.press(`open-${code}`);
+  await waitForList(screen);
+  assert.match(screen.text(), /This purchase code was replaced/);
+  assert.equal(screen.part('code-panel').hidden, true, 'nobody saves a code that opens nothing');
+  assert.equal(screen.part('earlier-code').value, '');
+});
+
+test('a replaced code leaves the browser when the shop refuses it, and the field then offers the purchase that still works', async (t) => {
+  const shop = await openTestShop(t);
+  const words = await createAccount(shop);
+  const { purchase_code: shared } = await placePaidOrder(shop, undefined, words);
+  const { purchase_code: own } = await placePaidOrder(shop);
+  const browser = new Browser({ code: null, earlierCodes: [own, shared] }); // of somebody who has no account
+  await shop.call('replace_code', { account_words: words, purchase_code: shared });
+  const screen = await openShopPage(t, shop, browser);
+  await screen.press('door-purchases');
+  screen.errors.get_order = screen.errors.get_cart = fault;
+  await screen.press('open');
+  assert.deepEqual(browser.remembered().earlierCodes, [own, shared], 'only a refusal tells that a code opens nothing');
+  delete screen.errors.get_order;
+  delete screen.errors.get_cart;
+
+  await screen.press('open');
+  assert.match(screen.text(), /This purchase code was replaced/);
+  assert.equal(screen.part('earlier-code').value, shared, 'the message is about the code in the field');
+  assert.deepEqual(browser.remembered(), { code: null, earlierCodes: [own] });
+  await screen.press('to-landing');
+  await screen.press('door-purchases');
+  assert.equal(screen.part('earlier-code').value, own);
+  await screen.press('open');
+  assert.match(titleOf(screen), /Your order is paid/);
+});
+
+test('paying in a tab that still has the old code pays nothing, and the list there leads back to the same payment', async (t) => {
+  const shop = await openTestShop(t);
+  const words = await createAccount(shop);
+  const { purchase_code: code } = await placeOrder(shop, undefined, words);
+  const screen = await openWith(t, shop);
+  await signIn(screen, words);
+  await screen.press(`open-${code}`);
+  assert.equal(screen.has('pay'), true);
+  const { purchase_code: newCode } = await shop.call<CartResult>('replace_code', { account_words: words, purchase_code: code });
+
+  await screen.press('pay');
+  await waitForList(screen);
+  assert.match(screen.text(), /Your purchases\s+The purchase that was open here is closed: its code does not work any more\./);
+  assert.equal(await countRows(shop, 'payments'), 0);
+  await screen.press(`open-${newCode}`);
+  await screen.press('pay'); // without another checkout
+  assert.match(titleOf(screen), /Your order is paid/);
+  assert.equal(screen.part('code').textContent, newCode);
+  assert.equal(await countRows(shop, 'payments'), 1);
+});
+
+test('a list that was asked for before the new code never brings the old one back', async (t) => {
+  const shop = await openTestShop(t);
+  const { screen, code } = await openWithPaidOrder(t, shop);
+  await screen.press('to-landing');
+  const { arrived, release } = screen.hold('get_purchases');
+  await screen.press('door-purchases'); // which shows the list that it has
+  await arrived;
+  const newCode = await getNewCode(screen, code);
+  release();
+  await sleep(50);
+  assert.equal(screen.has(`open-${code}`), false);
+  assert.match(screen.text(), /This purchase has a new code: open it to see it\./);
+  await screen.press(`open-${newCode}`);
+  assert.match(titleOf(screen), /Your order is paid/);
+});
+
+test('a purchase that was paid just before the new code of another one is in the list, also when that list was still on its way', async (t) => {
+  const shop = await openTestShop(t);
+  const { screen, words, code } = await openWithPaidOrder(t, shop, { [notebookId]: 1 });
+  for (const id of ['to-landing', 'door-digital', `set-${ebookId}`, 'go-to-cart', 'checkout', 'pay']) await screen.press(id);
+  const { arrived, release, letThrough } = screen.hold('get_purchases');
+  await screen.press('your-purchases'); // which shows the list from before the payment
+  await arrived;
+  letThrough();
+  await getNewCode(screen, code);
+  release();
+  await waitForList(screen);
+  await sleep(50); // the older answer changes nothing any more
+  const codes = screen.state().list.map((purchase: { purchase_code: string }) => purchase.purchase_code);
+  assert.deepEqual(codes.sort(), await codesIn(shop, words));
+  assert.equal(codes.length, 2);
+  assert.match(screen.text(), /This purchase has a new code: open it to see it\./);
+});
+
+test('a cart that is open here and was paid elsewhere closes when it gets a new code', async (t) => {
+  const shop = await openTestShop(t);
+  const words = await createAccount(shop);
+  const order = await placeOrder(shop, undefined, words);
+  const { purchase_code: code } = order;
+  const screen = await openWith(t, shop, code);
+  await signIn(screen, words);
+  assert.equal(screen.part('code').textContent, code);
+  await shop.call('pay_order', paymentFor(order));
+  await showPurchases(screen);
+  const newCode = await getNewCode(screen, code);
+  assert.equal(screen.part('code-panel').hidden, true, 'nobody saves a code that opens nothing');
+  assert.equal(screen.remembered().code, null);
+  await screen.press(`open-${newCode}`);
+  assert.equal(screen.part('code').textContent, newCode);
+});
+
+test('signing out in another tab around the moment of a new code leaves nothing of it, also when somebody else signs in there', async (t) => {
+  const shop = await openTestShop(t);
+  for (const moment of ['before the press', 'before the answer', 'after the answer']) {
+    for (const somebodyElseSignsIn of [false, true]) {
+      const when = `${moment}, ${somebodyElseSignsIn ? 'with' : 'without'} somebody else`;
+      const { screen, words, code } = await openWithPaidOrder(t, shop);
+      const other = await openShopPage(t, shop, screen.browser);
+      const { purchase_code: codeOfNextPerson } = await placePaidOrder(shop, { [notebookId]: 1 });
+      const wordsOfNextPerson = await createAccount(shop, codeOfNextPerson);
+      const leaveInOtherTab = async () => {
+        await showPurchases(other);
+        await other.press('sign-out');
+        if (somebodyElseSignsIn) await signIn(other, wordsOfNextPerson);
+      };
+
+      await screen.press(`new-code-${code}`);
+      const { arrived, release } = screen.hold('replace_code');
+      if (moment === 'before the press') {
+        screen.browser.isLate = true; // this tab does not hear of it
+        await leaveInOtherTab();
+        screen.browser.isLate = false;
+      }
+      const asking = screen.press(`new-code-${code}`);
+      if (moment !== 'before the press') await arrived;
+      if (moment === 'before the answer') await leaveInOtherTab();
+      release();
+      await asking;
+      if (moment === 'after the answer') await leaveInOtherTab();
+      await hearOtherTabs(screen, other);
+
+      const codes = [code, ...(await codesIn(shop, words))];
+      assert.equal(new Set(codes).size, moment === 'before the press' ? 1 : 2, when);
+      for (const tab of [screen, other]) {
+        assert.doesNotMatch(tab.text(), /new code|started in/, when);
+        if (somebodyElseSignsIn) {
+          assertForgotten(tab, [words, ...codes], when);
+          assert.match(tab.part('purchases').textContent, /Notebook/, when);
+        } else assertSignedOut(tab, words, codes, when);
+      }
+      assert.deepEqual(await codesIn(shop, wordsOfNextPerson), [codeOfNextPerson], when);
+    }
+  }
+});
+
+test('asking for a new code with words that were replaced elsewhere signs out, and changes no code', async (t) => {
+  const shop = await openTestShop(t);
+  for (const otherTabKnows of [false, true]) {
+    const { screen, words, code } = await openWithPaidOrder(t, shop);
+    await screen.press(`new-code-${code}`);
+    await shop.call('replace_words', { old_words: words, new_words: await createAccount(shop) });
+    if (otherTabKnows) {
+      screen.browser.isLate = true; // this tab does not hear of it
+      const other = await openShopPage(t, shop, screen.browser);
+      await other.press('door-purchases');
+      assert.match(other.text(), signedOutByItself);
+    }
+    await screen.press(`new-code-${code}`);
+    assert.match(screen.text(), signedOutByItself);
+    assert.equal(screen.has('message'), false, 'nothing about words, because the buyer typed none');
+    await shop.call('get_order', { purchase_code: code });
+  }
+});
+
+test('a cart that was emptied does not count at the sign-in, but joins all the same', async (t) => {
+  const shop = await openTestShop(t);
+  const { purchase_code: earlier } = await placePaidOrder(shop);
+  const browser = new Browser({ code: null, earlierCodes: [earlier] });
+  const oneJoins = /1 purchase of this browser joins your account\./;
+  const twoJoin = /2 purchases of this browser join your account\./;
+  const pressAll = async (screen: Screen, ...ids: string[]) => {
+    for (const id of ids) await screen.press(id);
+    await showPurchases(screen);
+  };
+  const screen = await openShopPage(t, shop, browser);
+  await pressAll(screen, 'door-digital', `set-${ebookId}`);
+  assert.match(screen.text(), twoJoin);
+  await pressAll(screen, 'to-cart', `remove-${ebookId}`);
+  assert.match(screen.text(), oneJoins);
+  await pressAll(screen, 'to-products', `set-${ebookId}`, 'go-to-cart', 'checkout', 'change-cart', `remove-${ebookId}`);
+  assert.match(screen.text(), oneJoins, 'also after a checkout');
+
+  const reloaded = await openShopPage(t, shop, browser);
+  await showPurchases(reloaded);
+  assert.match(reloaded.text(), oneJoins, 'also after a reload');
+  await pressAll(reloaded, 'to-products', `set-${ebookId}`);
+  assert.match(reloaded.text(), twoJoin, 'filled again');
+  await pressAll(reloaded, 'to-cart', `remove-${ebookId}`);
+
+  const { code } = browser.remembered();
+  const words = await createAccount(shop);
+  await signIn(reloaded, words);
+  assert.deepEqual(await codesIn(shop, words), [earlier], 'the list leaves an empty one out');
+  await reloaded.press('to-products');
+  await reloaded.press(`set-${ebookId}`);
+  assert.deepEqual(await codesIn(shop, words), [code, earlier].sort(), 'but it is in the account');
 });

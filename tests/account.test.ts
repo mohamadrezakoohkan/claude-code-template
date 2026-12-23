@@ -90,12 +90,14 @@ test('one set of words opens every purchase in the account, newest first, each w
       items: [{ product_name: 'New Class, 1 hour', quantity: 1 }, { product_name: 'New E-book', quantity: 1 }],
       total_euro_cents: 2900 + 590,
       paid_at_label: null,
+      can_replace_code: true,
     },
     {
       purchase_code: earlier.purchase_code,
       items: [{ product_name: 'E-book', quantity: 1 }, { product_name: 'Notebook', quantity: 2 }],
       total_euro_cents: 490 + 2 * 650,
       paid_at_label: 'Tuesday 1 December 2026, 13:00:00, Madrid time (UTC+1)',
+      can_replace_code: false,
     },
   ]);
   assert.match(next_step, /get_order.*get_cart/);
@@ -151,6 +153,7 @@ test('only the letters of the words count, in their order, and every wrong set g
     answers.add(await shop.callAndFail('create_cart', { account_words: wrong }));
     answers.add(await shop.callAndFail('replace_words', { old_words: wrong, new_words: account_words }));
     answers.add(await shop.callAndFail('replace_words', { old_words: account_words, new_words: wrong }));
+    answers.add(await shop.callAndFail('replace_code', { account_words: wrong, purchase_code }));
   }
   assert.equal(answers.size, 1);
   assert.match([...answers][0]!, doNotOpen);
@@ -174,7 +177,7 @@ test('new words take over everything, and doing that again gives the same answer
 
   const replaced = await shop.call<PurchasesResult>('replace_words', { old_words, new_words });
   assert.deepEqual(replaced.purchases.map((purchase) => purchase.purchase_code), [unpaid, purchase_code]);
-  assert.match(replaced.next_step, /^The old words no longer open anything\. Tell the buyer: .*copied purchase codes.*still work\. .*get_order/);
+  assert.match(replaced.next_step, /^The old words no longer open anything\. Tell the buyer: .*copied purchase codes.*still work\. Offer replace_code .*get_order/);
   assert.deepEqual(await shop.call('replace_words', { old_words, new_words }), replaced, 'when the first answer got lost');
   assert.match(await shop.callAndFail('get_purchases', { account_words: old_words }), doNotOpen);
   assert.match(await shop.callAndFail('replace_words', { old_words, new_words: others }), doNotOpen);
@@ -218,6 +221,33 @@ test('a purchase in two accounts stays in the other one when the words of one ar
   await shop.call('replace_words', { old_words: mine, new_words });
   assert.deepEqual(await codesIn(shop, yours), [purchase_code]);
   assert.deepEqual(await codesIn(shop, new_words), [purchase_code], 'also when it was there already');
+});
+
+test('new words take along the right to replace a code, also when the new account had the purchase already', async (t) => {
+  const shop = await openTestShop(t);
+  const [old_words, new_words, others] = [await createAccount(shop), await createAccount(shop), await createAccount(shop)];
+  const contents = { [ebookId]: 1 };
+  const onlyInOld = await fillCart(shop, contents, old_words);
+  const savedInNew = await fillCart(shop, contents, old_words);
+  const savedInOld = await fillCart(shop, contents, new_words);
+  const startedElsewhere = await fillCart(shop, contents, others);
+  await shop.call('save_purchase', { account_words: new_words, purchase_code: savedInNew.purchase_code });
+  for (const { purchase_code } of [savedInOld, startedElsewhere]) await shop.call('save_purchase', { account_words: old_words, purchase_code });
+
+  const { purchases } = await shop.call<PurchasesResult>('replace_words', { old_words, new_words });
+  assert.deepEqual(
+    purchases.map((purchase) => [purchase.purchase_code, purchase.can_replace_code]),
+    [
+      [startedElsewhere.purchase_code, false],
+      [savedInOld.purchase_code, true],
+      [savedInNew.purchase_code, true],
+      [onlyInOld.purchase_code, true],
+    ],
+  );
+  for (const { purchase_code } of [savedInOld, savedInNew, onlyInOld]) {
+    assert.match(await shop.callAndFail('replace_code', { account_words: old_words, purchase_code }), doNotOpen);
+    await shop.call('replace_code', { account_words: new_words, purchase_code });
+  }
 });
 
 test('a replacement that fails halfway changes nothing, and can be tried again', async (t) => {
@@ -348,11 +378,12 @@ test('the words are nowhere in the database, the log of the shop or a later answ
   const answers: unknown[] = [];
   const ask = async (tool: string, args: Record<string, unknown>) => answers.push(await shop.attempt(tool, args));
 
-  const { purchase_code } = await fillCart(shop, { [mugId]: 1 });
+  const { purchase_code } = await fillCart(shop, { [mugId]: 1 }, old_words);
   const useEveryTool = async () => {
     await ask('create_cart', { account_words: old_words });
     await ask('save_purchase', { account_words: old_words, purchase_code });
     await ask('get_purchases', { account_words: old_words });
+    await ask('replace_code', { account_words: old_words, purchase_code });
     await ask('replace_words', { old_words, new_words: old_words });
     await ask('replace_words', { old_words, new_words });
     await ask('get_purchases', { account_words: new_words });

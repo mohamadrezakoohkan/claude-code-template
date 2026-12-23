@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import type { Pool } from 'pg';
 import * as z from 'zod';
-import { createAccount, createCartInAccount, replaceWords, savePurchase } from '../accounts/accounts.ts';
+import { createAccount, createCartInAccount, replaceCode, replaceWords, savePurchase } from '../accounts/accounts.ts';
 import { BuyerError } from '../buyer-error.ts';
 import { createCart, setQuantity, setTime } from '../cart/cart.ts';
 import { findProducts } from '../catalog/products.ts';
@@ -34,7 +34,7 @@ Every time has a label in words, on the clock of the shop: show it to the buyer 
 Before filling the cart, tell the buyer: ${results.notices.join(' ')}
 Before paying, tell the buyer the total.
 No name, email or account is needed. The purchase_code opens the cart and its order: share it only with the buyer. The payment_id can be shared, but first tell the buyer what it shows.
-An account is optional: eight words that open every purchase in it. Call create_account only when the buyer asks for one. With its words, create_cart puts a new purchase in the account, save_purchase adds an earlier one, and get_purchases lists them all. replace_words gives the account new words. Whoever has the words has everything in it: share them only with the buyer.
+An account is optional: eight words that open every purchase in it. Call create_account only when the buyer asks for one. With its words, create_cart puts a new purchase in the account, save_purchase adds an earlier one, and get_purchases lists them all. replace_words gives the account new words. replace_code gives a purchase that was started in the account a new purchase_code, so that a copied one stops working. Whoever has the words has everything in it: share them only with the buyer.
 All prices are in whole euro cents: 490 means €4.90.`;
 
 // PostgreSQL refuses text with a NUL character. No code or product_id contains the character that replaces it
@@ -100,7 +100,9 @@ export function createShopTools(db: Pool, shopUrl: string | undefined, secondsUn
         'Start a new, empty cart. Returns its private purchase_code, which every next step needs. ' +
         'Tell the buyer to save it: it opens the cart and its order, and without an account it cannot be recovered.',
       inputSchema: toolInput({
-        account_words: accountWords.optional().describe('When the buyer has an account: its eight words. The purchase then goes in it'),
+        account_words: accountWords
+          .optional()
+          .describe('When the buyer has an account: its eight words. The purchase then goes in it, and replace_code works for it'),
       }),
       outputSchema: results.cartResult,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -338,7 +340,7 @@ export function createShopTools(db: Pool, shopUrl: string | undefined, secondsUn
     {
       title: 'Save a purchase in an account',
       description:
-        'Put a purchase in the account, and see everything in it. The purchase_code keeps working, ' +
+        'Put a purchase in the account, and see everything in it. This changes nothing else: the purchase_code keeps working, ' +
         'and any other account that has the purchase keeps it. Repeating this changes nothing.',
       inputSchema: toolInput({ account_words: accountWords, purchase_code: purchaseCode }),
       outputSchema: results.purchasesResult,
@@ -371,7 +373,7 @@ export function createShopTools(db: Pool, shopUrl: string | undefined, secondsUn
         'Move every purchase to the account of the new words. The old words then never open anything again. ' +
         'First call create_account for the new words, and wait until the buyer says that they are saved. ' +
         'A new purchase waits until this is done: the old words would show its code. ' +
-        'Purchase codes stay the same and keep working. Repeating this changes nothing.',
+        'Purchase codes stay the same: replace_code gives a purchase a new one. Repeating this changes nothing.',
       inputSchema: toolInput({
         old_words: buyerText('The eight words that stop working'),
         new_words: buyerText('The eight words from create_account that take their place'),
@@ -383,8 +385,38 @@ export function createShopTools(db: Pool, shopUrl: string | undefined, secondsUn
       answer(async () => {
         await replaceWords(db, old_words, new_words);
         const list = await results.describePurchases(db, new_words);
-        const warning = 'Tell the buyer: whoever had them may have copied purchase codes, and those still work.';
+        const warning =
+          'Tell the buyer: whoever had them may have copied purchase codes, and those still work. ' +
+          'Offer replace_code for each purchase with can_replace_code true.';
         return { ...list, next_step: `The old words no longer open anything. ${warning} ${list.next_step}` };
+      }),
+  );
+
+  server.registerTool(
+    'replace_code',
+    {
+      title: 'Replace a purchase code',
+      description:
+        'Give a purchase a new purchase_code, for example when somebody else may have the old one. Only when the buyer asks. ' +
+        'The old code stops working at once for everybody, also inside download links, and the purchase leaves every other account. ' +
+        'Works only where get_purchases shows can_replace_code true. ' +
+        'If somebody else may know the words too, call replace_words first: the words show the new code. ' +
+        'After a lost answer, repeat the same call: it gives the code that works now.',
+      inputSchema: toolInput({ account_words: accountWords, purchase_code: purchaseCode }),
+      outputSchema: results.codeResult,
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    ({ account_words, purchase_code: givenCode }) =>
+      answer(async () => {
+        const { purchase_code, is_new } = await replaceCode(db, account_words, givenCode);
+        return {
+          purchase_code,
+          next_step: is_new
+            ? 'Give the buyer this code: only this one opens the purchase now, also at a booking. get_order shows its new ' +
+              'download links. Tell the buyer that a payment_id stays the same: whoever has it can still follow the order.'
+            : 'The code you gave was replaced already, maybe by your own earlier call. This is the one that works now, so give ' +
+              'it to the buyer. If somebody copied this one too, call replace_code with it.',
+        };
       }),
   );
 

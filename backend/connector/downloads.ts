@@ -13,7 +13,7 @@ export async function sendDownload(db: Pool, path: string, response: ServerRespo
   const file = purchaseCode && productId ? await findFile(db, purchaseCode, productId) : undefined;
   if (!file) {
     response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
-    response.end('There is no download here. Check the link, and that the order is paid.\n');
+    response.end('There is no download here. Check the link, that the order is paid, and that its purchase code was not replaced.\n');
     return;
   }
   response.writeHead(200, {

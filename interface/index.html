@@ -440,7 +440,7 @@ function closeForGood(error) {
   state.isClosedForGood = true;
   // An answer that came in just before this may still be on its way to the screen. The timer lets it finish first.
   setTimeout(() => {
-    Object.assign(state, { view: 'waiting', purchase: emptyPurchase(), times: null, tracked: null, typed: {}, busyButton: null });
+    Object.assign(state, { view: 'waiting', purchase: emptyPurchase(), times: null, tracked: null, typed: {}, busyButton: null, focusNext: [] });
     Object.assign(state, { account: null, list: null, listRead: null, listProblem: null });
     forgetPerson();
     showProblem(error);
@@ -596,12 +596,15 @@ async function showFailure(error, place) {
   if (!error.isChange) return;
 
   // The page showed something else than what the shop has, or the answer got lost. So look again.
+  let note;
   try {
-    await readAgain();
+    note = await openShop();
   } catch (laterError) {
     return showProblem(laterError);
   }
-  if (explanation.isUnclear) {
+  if (note) {
+    say(note.place, note.text, 'attention');
+  } else if (explanation.isUnclear) {
     say(place, 'Something went wrong on the way, so this page looked again. This is how it is now, so you can go on from here.', 'attention');
   }
 }
@@ -745,11 +748,15 @@ function saveCodes() {
   remember('purchase', { code, earlierCodes: codesInBrowser().filter((earlier) => earlier !== code) });
 }
 
-/** Takes these codes out of the browser, because the account that has them leaves it, or the person. */
+/** Takes these codes out of the browser: the account that has them leaves it, or the person, or they open nothing. */
 function dropCodes(codes) {
+  remember('purchase', recallWithout(codes));
+}
+
+function recallWithout(codes) {
   const { code, earlierCodes } = recallCodes();
   const isDropped = (code) => codes.includes(code);
-  remember('purchase', { code: isDropped(code) ? null : code, earlierCodes: earlierCodes.filter((code) => !isDropped(code)) });
+  return { code: isDropped(code) ? null : code, earlierCodes: earlierCodes.filter((code) => !isDropped(code)) };
 }
 
 /** Makes the cart when the buyer first puts something in it. */
@@ -902,14 +909,25 @@ async function collectParcel() {
 
 function pressOpenPurchase() {
   const code = document.getElementById('earlier-code').value.trim();
-  if (code !== '') return run('open', () => openPurchase(code), 'earlier-code');
+  if (code !== '') {
+    state.typed['earlier-code'] = code; // also when the page offered it: a refusal is about the code in the field
+    return run('open', () => openPurchase(code), 'earlier-code');
+  }
   say('earlier-code', 'Type or paste the purchase code here.', 'problem');
   render();
 }
 
 async function openPurchase(code) {
   const purchase = { ...emptyPurchase(), code, isStarted: true };
-  takePurchase(purchase, await readPurchase(code));
+  try {
+    takePurchase(purchase, await readPurchase(code));
+  } catch (error) {
+    if (refusalIn(error) === undefined) throw error;
+    forgetCode(code);
+    // A list that has it is out of date: this code was replaced since then. Without a list, run() reads it again.
+    if (codesIn(state.list ?? []).includes(code)) state.list = null;
+    throw error;
+  }
   Object.assign(state, { purchase, typed: {} });
   saveCodes();
   state.view = viewToContinue();
@@ -954,6 +972,12 @@ function outsideParcel(items) {
 function closePurchase() {
   state.purchase = emptyPurchase();
   saveCodes();
+}
+
+/** This code opens nothing: the shop does not know it, or it was replaced. So it leaves the page and the browser. */
+function forgetCode(code) {
+  if (state.purchase.code === code) state.purchase = emptyPurchase();
+  dropCodes([code]);
 }
 
 function startNewPurchase() {
@@ -1013,7 +1037,7 @@ function forgetPerson() {
  *   wordsToSave    what the buyer still has to write down. First words are the same as "words", and new words are not
  *   isReplacing    whether the shop was asked to put the new words in place of the old ones, and may have done so
  *   buyerHasWords  whether the buyer said "I saved them", or typed the words to sign in
- *   codes          of the purchases that are known to be in it. Only these leave the browser together with it
+ *   codes          of the purchases that are, or were, in it. Only these leave the browser together with it
  */
 
 const wordsStopped = 'This browser is signed out: its words do not open an account any more. Sign in with your newest words.';
@@ -1080,7 +1104,10 @@ function noticeAccount() {
  */
 function leaveAccount(codes) {
   const { code } = state.purchase;
-  Object.assign(state, { typed: {}, list: null, listRead: null, listProblem: null });
+  Object.assign(state, { typed: {}, list: null, listRead: null, listProblem: null, focusNext: [] });
+  if (state.view === 'purchases') clearMessage(); // it was about that account
+  // What did not fit in the browser is only in this tab, so no other tab could take these codes out of it.
+  if (unwritten.has('purchase')) unwritten.set('purchase', recallWithout(codes));
   if (!codes.includes(code) || keptNow().includes(code)) return;
   state.purchase = emptyPurchase();
   clearMessage();
@@ -1119,7 +1146,7 @@ async function fillAccount(words) {
       codes.push(code);
     } catch (error) {
       if (refusalIn(error) === undefined) throw error;
-      // The shop has no purchase with this code any more. That is no reason to stop here.
+      // This code opens nothing any more, for example because it was replaced. That is no reason to stop here.
     }
   }
   return { purchases, codes };
@@ -1237,6 +1264,34 @@ function forgetWords(words) {
   changeAccount(account.signIn, () => ({ words: null, wordsToSave: null, codes: [] }));
   state.list = null;
   announce(wordsStopped);
+}
+
+/**
+ * Gives a purchase in the list a new code, which only its row and the account know from then on. After a lost answer
+ * the buyer can press again: with the old code, the shop gives the one that works now.
+ */
+async function replaceCode(oldCode) {
+  const account = recall('account');
+  if (!account?.words) return null;
+  let newCode;
+  try {
+    ({ purchase_code: newCode } = await change('replace_code', { account_words: account.words, purchase_code: oldCode }));
+  } catch (error) {
+    if (refusalIn(error) === undefined) throw error;
+    await readList(); // which signs out when the shop refused the words
+    if (isSignedIn()) throw error;
+    return null; // the sign-in card says why
+  }
+  changeAccount(account.signIn, withCodes([newCode])); // it keeps the old one, so signing out clears both
+  forgetCode(oldCode); // it can be open here: when it was paid elsewhere, this tab still has the cart
+  const row = state.list?.find((one) => one.purchase_code === oldCode);
+  if (row) row.purchase_code = newCode;
+  state.focusNext = [`open-${newCode}`];
+  if (state.listRead) runByItself(readList); // the list on its way may still have the old code
+  return {
+    place: `open-${newCode}`,
+    text: 'This purchase has a new code: open it to see it. The old one does not open anything any more. The payment ID stays the same: whoever has it can still follow the order.',
+  };
 }
 
 /** What a buyer could lose by signing out now. */
@@ -1372,12 +1427,13 @@ async function openShop() {
   try {
     await readAgain();
   } catch (error) {
-    // A refusal here means that neither a cart nor an order has the remembered code. After a fault it stays.
+    // A refusal here means that the remembered code opens nothing: the shop does not know it, or it was replaced. After
+    // a fault it stays.
     if (refusalIn(error) === undefined) throw error;
     const { code } = state.purchase;
-    Object.assign(state, { purchase: emptyPurchase(), view: 'purchases', problem: null, typed: { 'earlier-code': code } });
-    dropCodes([code]);
-    return { place: 'title', text: `The purchase that was open here cannot be opened again. ${refusalIn(error)} The code is in the field below.` };
+    forgetCode(code);
+    Object.assign(state, { view: 'purchases', list: null, problem: null, typed: { 'earlier-code': code } });
+    return { place: 'title', text: `The purchase that was open here is closed: its code does not work any more. ${refusalIn(error)} The code that does not work is in the field below.` };
   }
 }
 
@@ -1938,12 +1994,26 @@ function signOutButton(options) {
   return button('sign-out', isWarned ? 'Sign out anyway' : 'Sign out', () => signOut(isWarned), options);
 }
 
+/** The first press only says what stops working, because nobody can undo it. */
+function newCodeButton(code, about) {
+  const id = `new-code-${code}`;
+  const isWarned = state.message?.place === id;
+  const warn = () => {
+    say(id, 'The code of this purchase then stops working for everybody, also in your own notes and in links, and the purchase leaves every other account. If somebody saw your eight words too, get new words first: whoever has the words sees the new code.', 'attention');
+    render();
+  };
+  const getCode = () => run(id, forAccount(() => replaceCode(code)));
+  return button(id, isWarned ? 'Get a new code anyway' : 'Get a new code', isWarned ? getCode : warn, { look: 'quiet-button', about, busyText: 'Getting a code…' });
+}
+
 function firstWordsButton() {
   return button('get-words', 'Get eight words', () => run('get-words', forAccount(getFirstWords)), { busyText: 'Getting words…' });
 }
 
 function signInCard() {
-  const count = codesInBrowser().length;
+  const { code, cart } = state.purchase;
+  const emptiedCode = cart?.items.length === 0 ? code : null; // it joins too, but the list leaves it out
+  const count = codesInBrowser().filter((one) => one !== emptiedCode).length;
   const sendWithEnter = (event) => {
     if (event.key !== 'Enter') return;
     event.preventDefault(); // instead of a new line
@@ -1999,16 +2069,24 @@ function greyRows() {
 }
 
 /** One purchase in the list: what is in it, what it costs, whether it is paid, and the way to it. */
-function purchaseRow({ purchase_code, items, total_euro_cents, paid_at_label }) {
+function purchaseRow({ purchase_code, items, total_euro_cents, paid_at_label, can_replace_code }) {
   const contents = items.map(({ product_name, quantity }) => (quantity > 1 ? `${product_name}, ${quantity} pieces` : product_name)).join(' · ');
+  const about = `${contents}, ${paid_at_label ?? 'not paid yet'}`;
   const id = `open-${purchase_code}`;
+  const canGetNewCode = can_replace_code && paid_at_label && state.account.buyerHasWords;
   return element(
     'div',
     { class: 'together' },
     element('div', { class: 'row at-both-ends' }, element('h2', { class: 'small-heading' }, contents), element('p', { class: 'figures' }, euros(total_euro_cents))),
     paid_at_label ? [statusLabel('Paid', 'done'), element('p', { class: 'caption figures' }, paid_at_label)] : statusLabel('Not paid yet', 'plain'),
-    button(id, 'Open', () => run(id, () => openPurchase(purchase_code)), { about: `${contents}, ${paid_at_label ?? 'not paid yet'}`, busyText: 'Opening…' }),
+    element(
+      'div',
+      { class: 'row' },
+      button(id, 'Open', () => run(id, () => openPurchase(purchase_code)), { about, busyText: 'Opening…' }),
+      canGetNewCode && newCodeButton(purchase_code, about),
+    ),
     messageAt(id),
+    messageAt(`new-code-${purchase_code}`),
   );
 }
 
@@ -2032,7 +2110,7 @@ function wordsView() {
         messageAt('copy-words'),
       ),
       element('p', null, 'Write these words down, in this order. Whoever has them has all your purchases. This is the only time you see them: nobody can give them to you again, not even the shop.'),
-      oldOnesWork && element('p', null, 'Your old words work until you press the button. After that only these do. A purchase code that somebody already has keeps working.'),
+      oldOnesWork && element('p', null, 'Your old words work until you press the button. After that only these do. A purchase code that somebody already has keeps working. Your purchases show where you can get a new one.'),
       element(
         'div',
         { class: 'together' },

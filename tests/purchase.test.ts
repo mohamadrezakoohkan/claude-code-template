@@ -376,7 +376,7 @@ test('the tools explain themselves to a buyer who has no other help', async (t) 
     tools.filter((tool) => tool.annotations?.readOnlyHint).map((tool) => tool.name),
     ['find_products', 'find_times', 'get_cart', 'get_order', 'track_order', 'get_file', 'get_purchases'],
   );
-  assert.deepEqual(tools.filter((tool) => tool.annotations?.destructiveHint).map((tool) => tool.name), ['replace_words']);
+  assert.deepEqual(tools.filter((tool) => tool.annotations?.destructiveHint).map((tool) => tool.name), ['replace_words', 'replace_code']);
 
   // Each result names the tool that comes next.
   const { next_step: afterFind } = await shop.call<{ next_step: string }>('find_products');
@@ -409,6 +409,10 @@ test('the tools explain themselves to a buyer who has no other help', async (t) 
   const { next_step: afterCartInAccount } = await shop.call<CartResult>('create_cart', { account_words });
   assert.match(afterCartInAccount, /in the account.*set_quantity/);
   assert.doesNotMatch(afterCartInAccount, /cannot be recovered/);
+
+  // Nobody loses a code unasked, and a code is never replaced while somebody else can see the new one.
+  assert.match(describedIn('replace_code'), /Only when the buyer asks/);
+  assert.match(describedIn('replace_code'), /somebody else may know the words too, call replace_words first: the words show the new code/);
 
   // A buyer hears the terms before the cart is filled, and the total before paying.
   assert.match(instructions, /Before filling the cart, tell the buyer: Tax and delivery.*\nBefore paying, tell the buyer the total\./);

@@ -191,9 +191,15 @@ export const purchasesResult = z.object({
         items: z.array(z.object({ product_name: z.string(), quantity: wholeNumber })),
         total_euro_cents: euroCents.describe('What was paid, or what the cart costs today, in whole euro cents'),
         paid_at_label: z.string().nullable().describe('When it was paid, in words. Show it to the buyer unchanged. null when it is not paid'),
+        can_replace_code: z.boolean().describe('true when replace_code works for it: it was started in this account'),
       }),
     )
     .describe('Newest first. A purchase with nothing in it is left out'),
+  next_step: nextStep,
+});
+
+export const codeResult = z.object({
+  purchase_code: z.string().describe('The code that opens this purchase now'),
   next_step: nextStep,
 });
 

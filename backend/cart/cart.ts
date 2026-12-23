@@ -33,12 +33,25 @@ type CartState = {
 
 /**
  * Returns the code of a new, empty cart. Nobody can guess it (128 random bits), and whoever has it can use
- * the cart and the order the cart becomes.
+ * the cart and the order the cart becomes, until the code is replaced.
  */
 export async function createCart(db: Pool | PoolClient): Promise<string> {
-  const purchaseCode = `purchase_${randomBytes(16).toString('hex')}`;
+  const purchaseCode = drawCode();
   await db.query('INSERT INTO carts (code) VALUES ($1)', [purchaseCode]);
   return purchaseCode;
+}
+
+/** Gives a cart that is locked a new code, and returns it. From then on the old code opens nothing. */
+export async function giveNewCode(transaction: PoolClient, cartId: string, oldCode: string): Promise<string> {
+  const newCode = drawCode();
+  await transaction.query('INSERT INTO replaced_codes (code, cart_id) VALUES ($1, $2)', [oldCode, cartId]);
+  // The version stays: what is in the cart does not change, so the last checkout can still be paid.
+  await transaction.query('UPDATE carts SET code = $2 WHERE id = $1', [cartId, newCode]);
+  return newCode;
+}
+
+function drawCode(): string {
+  return `purchase_${randomBytes(16).toString('hex')}`;
 }
 
 /** Sets how many of a product the cart holds. 0 removes the product. */
@@ -166,9 +179,22 @@ export async function findCart(db: Pool | PoolClient, purchaseCode: string): Pro
     [purchaseCode],
   );
   if (!cart.rows[0]) {
+    await refuseReplacedCode(db, purchaseCode);
     throw new BuyerError('No cart or order has this purchase code.', 'Check the code, or call create_cart to start a new cart.');
   }
   return cart.rows[0];
+}
+
+async function refuseReplacedCode(db: Pool | PoolClient, purchaseCode: string): Promise<void> {
+  const replaced = await db.query('SELECT 1 FROM replaced_codes WHERE code = $1', [purchaseCode]);
+  if (replaced.rows.length > 0) {
+    // This never says that nothing was charged: a payment can succeed just before its code is replaced.
+    throw new BuyerError(
+      'This purchase code was replaced, so it does not open anything any more. The account that the purchase was started in shows the new one.',
+      'With the account_words, call get_purchases and go on with the purchase_code it shows. Without them, ask the buyer for ' +
+        'the new code. Your last call may have worked, so look at get_order first. Do not start a new cart for this.',
+    );
+  }
 }
 
 /**

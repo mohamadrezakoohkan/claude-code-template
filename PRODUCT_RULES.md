@@ -3,7 +3,7 @@
 The user asked for open questions to be answered this way while they are away. These are the recommended choices.
 
 ## Code and cart
-1. One random private code (at least 128 bits) opens one cart and its one order. Without an account it cannot be recovered, and whoever gets it reads that.
+1. One random private code (at least 128 bits) opens one cart and its one order. Without an account it cannot be recovered, and whoever gets it reads that. An account can give a purchase that was started in it a new code: see Account.
 2. Buyers set a quantity rather than add to it. Repeating a call changes nothing, and 0 removes the line.
 3. Digital: quantity 0 or 1. Physical: a whole number up to current stock; above that, refuse and say how many are left. Service: one time per service; choosing another replaces it.
 4. Never ask for or store a name, email, address or note.
@@ -47,13 +47,18 @@ Every paid order has a payment ID, made when it is paid. It answers one question
 Decided by the owner: a buyer can keep one thing that opens every purchase, on any device and through any agent. An account is optional and only eight words: no name, no email. Whoever has the words has everything in it.
 
 - **The shop picks the words,** at random, from the public English list of BIP 39 (2,048 words). Buyers never choose them: a choice that is taken would hand over the account of somebody else. If a set exists already, the shop draws again and says nothing about it.
-- **It is a key ring.** Each purchase keeps its own code, which is what a buyer shows at a booking. Whoever has a code can add that purchase to their own account, so a purchase can be in more than one, and nobody can take it out of another one.
+- **It is a key ring.** Each purchase has its own code, which is what a buyer shows at a booking. Whoever has a code can add that purchase to their own account, so a purchase can be in more than one. Only a new code takes it out of the others.
 - **Reading the words:** only letters count, so capitals, numbers, commas and line breaks do not matter. The order does.
 - **Every wrong set gets the same answer:** "These words do not open an account." It never says which word is wrong.
 - **The shop keeps only a SHA-256 fingerprint** of the words. They are in no log and in no answer, except the one that makes them.
 - **New words** at any time, in two steps: make a new account, then move everything to it. The old words work until the buyer has the new ones and says so, so a lost answer locks nobody out, and moving again is safe. Words that were replaced never open anything again, for nobody.
 - **Mixed-up words are refused:** moving an account with nothing in it to one that has purchases changes nothing, because then the old and the new words were swapped.
-- **New words do not change purchase codes.** A code that somebody already has keeps working, and the page says so.
+- **New words do not change purchase codes.** A code that somebody already has keeps working until the purchase gets a new one, and the page says so.
+- **A new code stops the old one,** for everybody and at once, also inside download links. The purchase then leaves every other account, because their lists would show the new code. The payment ID stays: whoever has it can still follow the order.
+- **Only the account that a purchase was started in can replace its code.** At that moment nobody else had it. Otherwise somebody who copied a code could save the purchase in an account of their own, replace the code and lock the buyer out. A purchase that was saved in an account later keeps its code, and so does every purchase from before this rule. New words take this right along.
+- **Repeating is safe:** the words and the old code give the code that works now, so a lost answer loses nothing.
+- **A replaced code gets its own answer** in every tool. A download link keeps one answer for everything that is wrong.
+- **When somebody saw the words too:** new words first, then new codes. Whoever has the words sees every new code.
 - **Everything bought before joins.** Getting words and signing in put every purchase that this browser remembers in the account, not only the last one.
 - **Buying never depends on it.** Without an account, or with words that stopped working, everything can be bought as before.
 - **Lost words cannot be recovered.** Later, when the shop is online, email may do that: ask the owner first.
@@ -64,9 +69,10 @@ Decided by the owner: a buyer can keep one thing that opens every purchase, on a
 | `save_purchase` | the words, a purchase code | the list, with this purchase in it |
 | `get_purchases` | the words | the list |
 | `replace_words` | the words, the words of a new account | the list, now in the new account |
+| `replace_code` | the words, a purchase code | the new code of that purchase |
 | `create_cart` | the words, if the buyer has them | a purchase that is in the account from the start |
 
-The list has the newest purchase first: its code, what is in it, the total, and when it was paid or that it is not. Purchases with nothing in them are left out. An agent makes an account only when the buyer asks for one, and replaces words only after the buyer says that the new ones are saved.
+The list has the newest purchase first: its code, what is in it, the total, when it was paid or that it is not, and whether it can get a new code. Purchases with nothing in them are left out. An agent makes an account only when the buyer asks for one, replaces words only after the buyer says that the new ones are saved, and replaces a code only when the buyer asks.
 
 **Why this may be our own work:** it is the purchase code again, for more than one purchase. The shop makes one random secret of 88 bits; nobody chooses a password, and there is no personal data, reset or session to attack. As soon as buyers choose words, recover them by email or pay real money, use a proven provider.
 

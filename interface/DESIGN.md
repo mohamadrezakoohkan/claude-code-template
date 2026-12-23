@@ -137,7 +137,7 @@ Every component uses only the foundations above. A new one is added here before 
 | --- | --- | --- |
 | **Main button** | The one next step of a view or product | Filled. One per view; in the product list and the paid order, one per product or parcel |
 | **Secondary button** | Another useful step, such as Change or Copy | Outlined. Never next to a second main button |
-| **Quiet button** | A small step back, such as Remove | Looks like a link, but keeps the full touch size |
+| **Quiet button** | A small step back or a rare step, such as Remove or Get a new code | Looks like a link, but keeps the full touch size |
 
 States of all three: normal, focus, busy, unavailable. While busy, a button keeps its size, says what it is doing
 ("Paying…") and cannot be pressed again. The other buttons wait too.
@@ -175,7 +175,7 @@ States of all three: normal, focus, busy, unavailable. While busy, a button keep
 | **Status** | How far an item is | A short word on a small coloured surface. Done: In your cart, Paid, Booked, Ready, Collected. Attention: On its way. Soft surface: Sold out, Finished |
 | **Purchase code** | The key to one purchase | The full code and a Copy button. Visible from the first product until the end, except while the eight words are shown: one secret at a time. Below it: "Save this: it opens this purchase again. Without an account it cannot be recovered." Only when the purchase is in the account, and the buyer has said "I saved them" or has typed the words to sign in: "Your eight words open this purchase too." |
 | **Eight words** | The key to all purchases | The words in reading order with their numbers, two in a row on a phone and four from 720 px, and a Copy button. Enlarged text puts fewer in a row, so no word is ever broken. Shown once, when they are new |
-| **Purchase row** | One purchase in the list | What is in it, the total, "Paid" with the time or "Not paid yet", and a secondary button Open. A quantity is shown from two: "Notebook, 2 pieces" |
+| **Purchase row** | One purchase in the list | What is in it, the total, "Paid" with the time or "Not paid yet", and a secondary button Open. A quantity is shown from two: "Notebook, 2 pieces". Beside Open the quiet button "Get a new code", only when the purchase is paid and was started in this account, and the buyer has the words. It takes two presses: the first only says what stops working |
 | **Payment ID** | Following an order without its key | On the paid order, below the total: the full ID, "Follow this order with it, or share it. It shows what you bought, how far it is, and where and when you receive it. It cannot open or change anything." and a Copy button |
 
 ### Feedback
@@ -246,14 +246,25 @@ connection card stands above it.
   - **Signed out,** above it a card "Sign in": the field "Your eight words" with "In the order you wrote them down.
     Capitals, commas and numbers do not matter.", and the main button Sign in. When this browser has a purchase, it also
     says how many join, so that a buyer on a shared computer notices those of somebody else: "1 purchase of this browser
-    joins your account." or "3 purchases of this browser join your account." Below both cards "No words yet?": "An account
-    here is only eight words: no name, no email. They open all your purchases, also in another browser or with an AI
-    agent. You can always buy without them." and the secondary button "Get eight words".
+    joins your account." or "3 purchases of this browser join your account." The purchase that is open does not count
+    while its cart is empty: it joins, but the list leaves it out. Below both cards "No words yet?": "An account here is
+    only eight words: no name, no email. They open all your purchases, also in another browser or with an AI agent. You
+    can always buy without them." and the secondary button "Get eight words".
   - **Signed in,** above it "You are signed in, also after you close this page. On a computer that others use, sign
     out.", then a purchase row for each purchase, or "Nothing here yet. What you buy now comes here by itself." The card
     says "It joins this list." Below it the secondary buttons "Get new words" and "Sign out". When the browser
     does not keep these words, because it keeps nothing or is full: "You are signed in until this page closes. This
     browser does not remember it." instead.
+  - **A new code for a purchase** stops a code that somebody copied. The first press on "Get a new code" only says "The
+    code of this purchase then stops working for everybody, also in your own notes and in links, and the purchase leaves
+    every other account. If somebody saw your eight words too, get new words first: whoever has the words sees the new
+    code." and the button becomes "Get a new code anyway". After the second press it says at the button Open: "This
+    purchase has a new code: open it to see it. The old one does not open anything any more. The payment ID stays the
+    same: whoever has it can still follow the order." The buyer stays on the list, to do the next one too. Another tab
+    that has this purchase open closes it at its next change, such as Collect parcel, and shows the list. There it says
+    "The purchase that was open here is closed: its code does not work any more.", then what the shop said about the
+    code, then "The code that does not work is in the field below." The page says the same when it opens again with a
+    code that was replaced.
   - **Signing out after "Not now"** would leave nobody with the words. So the first press only says "Nobody wrote down the
     eight words. After you sign out, only the purchase codes open these purchases. Get new words first." and the button
     becomes "Sign out anyway".
@@ -264,7 +275,8 @@ connection card stands above it.
   even the shop." The main button is "I saved them". It comes back after a reload until the buyer has chosen.
   - **The first words** already open the purchases of this browser when they appear. The quiet button is "Not now".
   - **New words** wait for the buyer: "Your old words work until you press the button. After that only these do. A
-    purchase code that somebody already has keeps working." The quiet button is "Keep my old words".
+    purchase code that somebody already has keeps working. Your purchases show where you can get a new one." The quiet
+    button is "Keep my old words".
   - **When the answer to "I saved them" gets lost,** the shop may have replaced the old words already. So that text and
     "Keep my old words" go away. The quiet button is then "Sign out". Its first press only says "The shop has not answered
     yet which words work, the old or the new ones. Keep both: if one set shows nothing, use the other one." and the button
@@ -273,8 +285,9 @@ connection card stands above it.
     purchases. Press "I saved them" again first."
 - **The browser remembers every purchase** that was started in it, also after "Start a new purchase", and all of them join
   an account. They leave the browser only together with that account: when the buyer signs out, or when its words stop
-  working. When somebody else signs in to Claude, the purchases and the words of the person before go as soon as an open
-  page hears of it from Claude. What the next person has started stays.
+  working. A code that was replaced leaves too, at the latest when the shop refuses to open it. When somebody else signs
+  in to Claude, the purchases and the words of the person before go as soon as an open page hears of it from Claude. What
+  the next person has started stays.
 - **The paid order** offers the account, buying never does. Not in an account: "Eight words open all your purchases, so
   you need no codes.", "Get eight words" and the quiet button "I have eight words", which leads to the sign-in, so that
   nobody ends up with a second set. In the account: "This order is in your purchases." and "Your purchases", and

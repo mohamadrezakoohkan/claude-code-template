@@ -1185,7 +1185,7 @@ test('a fault in the shop keeps the remembered codes, and only a refusal drops t
   assert.ok(screen.text().includes(code));
 
   const wrong = await openShopPage(t, shop, { code: 'purchase_wrong', earlierCodes: [earlierCode] });
-  assert.match(wrong.text(), /cannot be opened again\. No cart or order has this purchase code/);
+  assert.match(wrong.text(), /The purchase that was open here is closed: its code does not work any more\. No cart or order has this purchase code\. The code that does not work is in the field below\./);
   assert.deepEqual(wrong.remembered(), { code: null, earlierCodes: [earlierCode] });
   assert.equal(wrong.part('earlier-code').value, 'purchase_wrong', 'the code is in the field where it can be corrected');
 });
@@ -1336,6 +1336,19 @@ const lateAnswers: Record<string, LateAnswer> = {
     },
     ask: (screen) => screen.press('words-saved'),
   },
+  'getting a new code for a purchase': {
+    tool: 'replace_code',
+    async getReady(screen, shop) {
+      const { account_words } = await shop.call<{ account_words: string }>('create_account');
+      await placePaidOrder(shop, undefined, account_words);
+      await screen.press('to-landing');
+      await screen.press('door-purchases');
+      screen.type('words', account_words);
+      await screen.press('sign-in');
+      await screen.press(`new-code-${screen.state().list[0].purchase_code}`); // which only warns
+    },
+    ask: (screen) => screen.press(`new-code-${screen.state().list[0].purchase_code}`),
+  },
   'reading a file': { tool: 'get_file', makePurchase: placePaidOrder, ask: (screen) => screen.press(`read-${ebookId}`) },
   'collecting a parcel': {
     tool: 'collect_parcel',
@@ -1391,6 +1404,7 @@ function assertNothingLeft(screen: ShopPage, when: string): void {
   assert.equal(screen.part('announcements').textContent, 'Someone else signed in. Reload this page to continue.', when);
   assert.deepEqual(screen.remembered(), { code: null, earlierCodes: [] }, when);
   assert.doesNotMatch(screen.browser.text(), /purchase_|[a-z]+ [a-z]+/, `${when}, in the browser`);
+  assert.doesNotMatch(JSON.stringify(screen.state()), /purchase_[0-9a-f]{32}/, `${when}, in the page`);
   const { view, purchase, times, tracked, typed, message, account, list, listProblem } = screen.state();
   const emptyPurchase = { code: null, isStarted: false, cart: null, order: null, pickupPointId: null, files: {}, parcelReadyAt: null };
   assert.deepEqual(

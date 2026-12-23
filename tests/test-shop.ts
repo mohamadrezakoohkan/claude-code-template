@@ -109,9 +109,12 @@ export type PurchasesResult = {
     items: { product_name: string; quantity: number }[];
     total_euro_cents: number;
     paid_at_label: string | null;
+    can_replace_code: boolean;
   }[];
   next_step: string;
 };
+
+export type CodeResult = { purchase_code: string; next_step: string };
 
 /** Either the result of a tool, or the message the buyer sees when it is refused. */
 type Attempt<Result> = { result: Result; refusal?: undefined } | { result?: undefined; refusal: string };
@@ -210,9 +213,13 @@ function readFailure({ content, structuredContent }: CallToolResult): string {
 /** What to buy, as { product_id: quantity }. For a service, as { product_id: start of its time }. */
 type Contents = Record<string, number | string>;
 
-/** Makes a new cart that holds these products. */
-export async function fillCart(shop: ToolCalls, contents: Contents = { [ebookId]: 1 }): Promise<CartResult> {
-  let cart = await shop.call<CartResult>('create_cart');
+/** Makes a new cart that holds these products. With the words of an account, it is started in that account. */
+export async function fillCart(
+  shop: ToolCalls,
+  contents: Contents = { [ebookId]: 1 },
+  account_words?: string,
+): Promise<CartResult> {
+  let cart = await shop.call<CartResult>('create_cart', { account_words });
   const { purchase_code } = cart;
   for (const [product_id, content] of Object.entries(contents)) {
     cart =
@@ -224,8 +231,8 @@ export async function fillCart(shop: ToolCalls, contents: Contents = { [ebookId]
 }
 
 /** Orders these products without paying for them, at the first pickup point if one is needed. */
-export async function placeOrder(shop: ToolCalls, contents?: Contents): Promise<OrderResult> {
-  const { purchase_code, pickup_points } = await fillCart(shop, contents);
+export async function placeOrder(shop: ToolCalls, contents?: Contents, account_words?: string): Promise<OrderResult> {
+  const { purchase_code, pickup_points } = await fillCart(shop, contents, account_words);
   const pickup_point_id = pickup_points[0]?.pickup_point_id;
   return shop.call<OrderResult>('checkout', { purchase_code, pickup_point_id });
 }
@@ -235,8 +242,8 @@ export function paymentFor(order: OrderResult) {
   return { purchase_code: order.purchase_code, checkout_number: order.checkout_number };
 }
 
-export async function placePaidOrder(shop: TestShop, contents?: Contents): Promise<OrderResult> {
-  return shop.call<OrderResult>('pay_order', paymentFor(await placeOrder(shop, contents)));
+export async function placePaidOrder(shop: TestShop, contents?: Contents, account_words?: string): Promise<OrderResult> {
+  return shop.call<OrderResult>('pay_order', paymentFor(await placeOrder(shop, contents, account_words)));
 }
 
 export async function stockOf(shop: TestShop, productId: string): Promise<number> {
@@ -245,7 +252,7 @@ export async function stockOf(shop: TestShop, productId: string): Promise<number
 
 export async function countRows(
   shop: TestShop,
-  table: 'carts' | 'orders' | 'order_items' | 'payments' | 'booked_times' | 'account_purchases',
+  table: 'carts' | 'orders' | 'order_items' | 'payments' | 'booked_times' | 'account_purchases' | 'replaced_codes',
 ): Promise<number> {
   return (await shop.db.query(`SELECT 1 FROM ${table}`)).rows.length;
 }

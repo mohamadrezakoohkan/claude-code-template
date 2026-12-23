@@ -112,6 +112,29 @@ async function addSampleProductsOfFourthVersion(db: Pool): Promise<void> {
   `);
 }
 
+/** What the versions with accounts but without replaced codes do to put every purchase in every account. */
+const saveAsBefore = 'INSERT INTO account_purchases (account_id, cart_id) SELECT accounts.id, carts.id FROM accounts, carts ON CONFLICT DO NOTHING';
+
+/** Leaves the database as the seventh version did, with an account that has a purchase. */
+async function useSeventhVersion(db: Pool): Promise<void> {
+  await runSqlFiles(db, [
+    '001-first-purchase.sql',
+    '002-physical-products.sql',
+    '003-only-paid-parcels.sql',
+    '004-services.sql',
+    '005-no-longer-for-sale.sql',
+    '006-payment-ids.sql',
+    '007-accounts.sql',
+  ]);
+  await addSampleProducts(db);
+  await db.query(`
+    INSERT INTO accounts (words_fingerprint) VALUES (sha256('eightwordsofbefore'));
+    INSERT INTO carts (code) VALUES ('saved before');
+    INSERT INTO cart_items (cart_id, product_id, quantity) SELECT id, 'e-book', 1 FROM carts;
+  `);
+  await db.query(saveAsBefore);
+}
+
 async function addParcels(db: Pool): Promise<void> {
   await db.query(`
     INSERT INTO products (id, name, description, type, price_euro_cents, stock)
@@ -226,6 +249,29 @@ test('purchases from before accounts can be put in one, and so can those of an o
       ['filled', 3, 7690, null],
     ],
   );
+});
+
+test('purchases from before replaced codes keep their code, and so do those of an older version that still runs', async (t) => {
+  const shop = await openTestShop(t, { prepareDatabase: useSeventhVersion });
+  await shop.db.query(`INSERT INTO carts (code) VALUES ('made later')`);
+  await shop.call('set_quantity', { purchase_code: 'made later', product_id: ebookId, quantity: 1 });
+  await shop.db.query(saveAsBefore);
+
+  const account_words = 'eight words of before';
+  const list = await shop.call<PurchasesResult>('get_purchases', { account_words });
+  assert.deepEqual(
+    list.purchases.map((purchase) => [purchase.purchase_code, purchase.can_replace_code]),
+    [['made later', false], ['saved before', false]],
+  );
+  for (const purchase_code of ['saved before', 'made later']) {
+    // Saving it again is no proof either: anybody with the code can do that.
+    await shop.call('save_purchase', { account_words, purchase_code });
+    assert.match(await shop.callAndFail('replace_code', { account_words, purchase_code }), /started in can get a new code.*Nothing was changed/);
+  }
+  assert.deepEqual(await shop.call('get_purchases', { account_words }), list);
+
+  const { purchase_code } = await shop.call<CartResult>('create_cart', { account_words });
+  await shop.call('replace_code', { account_words, purchase_code }); // one that is started now can get a new code
 });
 
 test('a shop from before services keeps its data and also sells services, in old carts too', async (t) => {
