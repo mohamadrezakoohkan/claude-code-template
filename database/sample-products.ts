@@ -1,8 +1,28 @@
 import { readFile } from 'node:fs/promises';
 import type { Pool } from 'pg';
+import { bioscienceAreas, readBioscienceProducts } from './bioscience-products.ts';
 import { inTransaction } from './connection.ts';
 
-const sampleProducts = [
+export type SampleProduct = {
+  id: string;
+  name: string;
+  description: string;
+  facts: { name: string; value: string }[];
+  warning: string | null;
+  type: 'digital' | 'physical' | 'service';
+  price_euro_cents: number;
+  /** null for a digital product or a service. */
+  stock: number | null;
+  /** Where a service happens. The places are made up. */
+  place?: string | null;
+  /** The file in this folder that a buyer of a digital product receives. */
+  textFile?: string | undefined;
+  /** Left out for a general product, which is in no area. */
+  area_id?: string;
+};
+
+/** The products that fit any shop. Before one of them gets a warning, its card must show it: see PRODUCT_RULES.md. */
+export const generalProducts: SampleProduct[] = [
   {
     id: 'e-book',
     name: 'E-book',
@@ -18,6 +38,7 @@ const sampleProducts = [
     type: 'digital',
     price_euro_cents: 490,
     stock: null,
+    textFile: 'sample-ebook.txt',
   },
   {
     id: 'notebook',
@@ -69,6 +90,7 @@ const sampleProducts = [
     type: 'service',
     price_euro_cents: 2800,
     stock: null,
+    place: 'Classroom, 8 Main Street, first floor',
   },
   {
     id: 'consultation',
@@ -86,47 +108,66 @@ const sampleProducts = [
     type: 'service',
     price_euro_cents: 3500,
     stock: null,
+    place: 'Office, 21 Main Street',
   },
 ];
 
-/** Where each sample service happens. The places are made up. */
-const servicePlaces = [
-  { product_id: 'class', place: 'Classroom, 8 Main Street, first floor' },
-  { product_id: 'consultation', place: 'Office, 21 Main Street' },
-];
-
-/** Puts the sample products in the catalog. One that is already there gets the texts of today, and keeps its price and stock. */
+/**
+ * Puts the sample products and their areas in the catalog. One that is already there gets the texts of today, and keeps
+ * its price, stock, place and file.
+ */
 export async function addSampleProducts(db: Pool): Promise<void> {
-  const ebook = await readFile(new URL('./sample-ebook.txt', import.meta.url));
+  const products = [...generalProducts, ...(await readBioscienceProducts())].map(async ({ textFile, ...product }) => ({
+    ...product,
+    text: textFile && (await readFile(new URL(textFile, import.meta.url), 'utf8')),
+  }));
+  const sampleProducts = JSON.stringify(await Promise.all(products));
+  const areas = JSON.stringify(bioscienceAreas.map((area, position) => ({ ...area, position })));
 
   await inTransaction(db, async (transaction) => {
+    await transaction.query(
+      `INSERT INTO areas (id, category, name, description, position)
+       SELECT id, 'Bioscience', name, description, position
+       FROM jsonb_to_recordset($1) AS areas_of_today (id text, name text, description text, position integer)
+       ORDER BY id COLLATE "C" -- two shops that start at once then never wait for each other
+       ON CONFLICT (id) DO UPDATE SET
+         name = excluded.name,
+         description = excluded.description,
+         position = excluded.position`,
+      [areas],
+    );
     // A payment may be busy now. So this locks the products in the same order as lockProducts() in backend/catalog/:
     // the physical ones first, each group in the order of the ids. Otherwise the two could wait for each other forever.
     await transaction.query(
-      `INSERT INTO products (id, name, description, facts, warning, type, price_euro_cents, stock, is_for_sale)
-       SELECT id, name, description, facts, warning, type, price_euro_cents, stock, true
+      `INSERT INTO products (id, name, description, facts, warning, type, price_euro_cents, stock, area_id, is_for_sale)
+       SELECT id, name, description, facts, warning, type, price_euro_cents, stock, area_id, true
        FROM jsonb_to_recordset($1) AS sample_products (
-         id text, name text, description text, facts jsonb, warning text, type text, price_euro_cents integer, stock integer
+         id text, name text, description text, facts jsonb, warning text, type text, price_euro_cents integer,
+         stock integer, area_id text
        )
        ORDER BY type <> 'physical', id COLLATE "C"
        ON CONFLICT (id) DO UPDATE SET
          name = excluded.name,
          description = excluded.description,
          facts = excluded.facts,
-         warning = excluded.warning`,
-      [JSON.stringify(sampleProducts)],
+         warning = excluded.warning,
+         area_id = excluded.area_id`,
+      [sampleProducts],
     );
-    for (const service of servicePlaces) {
-      await transaction.query(
-        'INSERT INTO services (product_id, place) VALUES ($1, $2) ON CONFLICT (product_id) DO NOTHING',
-        [service.product_id, service.place],
-      );
-    }
+    await transaction.query(
+      `INSERT INTO services (product_id, place)
+       SELECT id, place FROM jsonb_to_recordset($1) AS sample_products (id text, place text)
+       WHERE place IS NOT NULL
+       ON CONFLICT (product_id) DO NOTHING`,
+      [sampleProducts],
+    );
     await transaction.query(
       `INSERT INTO digital_files (product_id, file_name, media_type, content)
-       VALUES ($1, $2, $3, $4)
+       SELECT id, id || '.txt', 'text/plain; charset=utf-8', convert_to(text, 'UTF8')
+       FROM jsonb_to_recordset($1) AS sample_products (id text, text text)
+       WHERE text IS NOT NULL
        ON CONFLICT (product_id) DO NOTHING`,
-      ['e-book', 'e-book.txt', 'text/plain; charset=utf-8', ebook],
+      [sampleProducts],
     );
   });
 }

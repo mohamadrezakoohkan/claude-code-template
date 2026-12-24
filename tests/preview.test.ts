@@ -1,9 +1,14 @@
 // The preview runs the shop on other parts than the real one: tests/preview/. These tests run them without a browser.
 
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
+import { readBioscienceProducts } from '../database/bioscience-products.ts';
+import { generalProducts } from '../database/sample-products.ts';
 import { buildPreview } from './preview/build.ts';
 import { Pool } from './preview/pg-stand-in.ts';
 import { openShopOnPglite } from './preview/shop-on-pglite.ts';
@@ -63,6 +68,19 @@ test('the shop works on the database of the preview: a mixed purchase, refusals 
   // This payment takes the notebooks and is recorded, and only then finds that the time of the class is taken.
   assert.match(await shop.callAndFail('pay_order', paymentFor(tooLate)), /taken by another buyer/);
   assert.deepEqual(await readStockAndPayments(), { stock: 23, payments: '1' });
+});
+
+test('the areas work on the database of the preview, and their products can be bought', async (t) => {
+  const shop = toolCallsOf((await openShopOnPglite(await openDatabase(t), 0, () => testNow)).client);
+  type Found = { products: object[]; products_not_shown: number };
+  const { products, products_not_shown } = await shop.call<Found>('find_products');
+  assert.deepEqual([products.length, products_not_shown], [generalProducts.length, (await readBioscienceProducts()).length]);
+  assert.ok((await shop.call<Found>('find_products', { area_id: 'lab-files' })).products.length > 0);
+
+  const order = await placeOrder(shop, { 'glass-beaker': 1, 'new-lab-checklist': 1 });
+  const { purchase_code } = await shop.call<OrderResult>('pay_order', paymentFor(order));
+  const file = await shop.call<{ content: string }>('get_file', { purchase_code, product_id: 'new-lab-checklist' });
+  assert.equal(file.content, await readFile(new URL('../database/bioscience/files/new-lab-checklist.txt', import.meta.url), 'utf8'));
 });
 
 test('an account works on the database of the preview: words, purchases, new words, a new code and refusals', async (t) => {
@@ -147,8 +165,11 @@ test('on the one connection of the preview, everybody waits for an open transact
   assert.deepEqual((await nextInLine).rows, [], 'it waited too, although the one before it gave up');
 });
 
-/** Runs shop-in-page.ts with stand-ins for what a browser has. Node has no indexedDB, so here a stored shop never opens. */
-async function openPage(t: TestContext, page: string, { otherTabHasLock }: { otherTabHasLock: boolean }) {
+/**
+ * Runs the script of the preview with stand-ins for what a browser has. Node has no indexedDB, so here a stored shop never
+ * opens. Each test needs another address, such as another end after the #, because Node runs an address only once.
+ */
+async function openPage(t: TestContext, script: string, { otherTabHasLock }: { otherTabHasLock: boolean }) {
   const notes: string[] = [];
   const saved = new Map<string, string>();
   type Keep = (lock: object | null) => unknown;
@@ -174,12 +195,12 @@ async function openPage(t: TestContext, page: string, { otherTabHasLock }: { oth
     Object.defineProperty(globalThis, name, { value, configurable: true });
     t.after(() => (before ? Object.defineProperty(globalThis, name, before) : Reflect.deleteProperty(globalThis, name)));
   }
-  const { callTool } = await import(new URL(`./preview/shop-in-page.ts#${page}`, import.meta.url).href);
-  return { notes, saved, findProducts: () => callTool('shop', 'find_products') };
+  const { callTool } = await import(new URL(script, import.meta.url).href);
+  return { notes, saved, findProducts: (input?: { area_id: string }) => callTool('shop', 'find_products', input) };
 }
 
 test('without storage the preview opens an empty shop, but never in place of a stored one', async (t) => {
-  const { notes, saved, findProducts } = await openPage(t, 'storage', { otherTabHasLock: false });
+  const { notes, saved, findProducts } = await openPage(t, './preview/shop-in-page.ts#storage', { otherTabHasLock: false });
   saved.set('stored-shop', 'stored');
   await assert.rejects(findProducts(), { code: 'upstream_error' }); // no refusal, so the page keeps the purchase code
   assert.equal(notes.at(-1), 'Preview');
@@ -194,12 +215,20 @@ test('without storage the preview opens an empty shop, but never in place of a s
 });
 
 test('the preview says that it waits for another tab only when it does', async (t) => {
-  const { notes, findProducts } = await openPage(t, 'tabs', { otherTabHasLock: true });
+  const { notes, findProducts } = await openPage(t, './preview/shop-in-page.ts#tabs', { otherTabHasLock: true });
   await findProducts();
   assert.deepEqual(notes.slice(0, 2), ['Preview: waiting for another tab', 'Preview: loading 0 of 16 MB']);
 });
 
-test('the preview can be built from the page and the backend as they are now', async () => {
+test('the preview can be built from the page and the backend as they are now, and then opens with every product', async (t) => {
   const files = await buildPreview();
   assert.deepEqual(Object.keys(files), ['index.html', 'preview.js', 'pglite.wasm', 'initdb.wasm', 'pglite.data']);
+
+  const folder = await mkdtemp(join(tmpdir(), 'online-shop-preview-'));
+  t.after(() => rm(folder, { recursive: true }));
+  await writeFile(join(folder, 'preview.js'), files['preview.js']!);
+  const { findProducts } = await openPage(t, pathToFileURL(join(folder, 'preview.js')).href, { otherTabHasLock: false });
+  const { products, products_not_shown } = (await findProducts()).payload;
+  assert.deepEqual([products.length, products_not_shown], [generalProducts.length, (await readBioscienceProducts()).length]);
+  assert.ok((await findProducts({ area_id: 'lab-files' })).payload.products.length > 0);
 });

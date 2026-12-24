@@ -9,19 +9,47 @@ The user asked for open questions to be answered this way while they are away. T
 4. Never ask for or store a name, email, address or note.
 
 ## Catalog
-A product can be no longer for sale. Then the shop does not show it, in the list or on a product page, and nobody can put it in a cart. A cart or an order that already holds it goes on as before: its quantity or time can still be changed, and it can be paid and received.
+A product can be no longer for sale. Then the shop does not show it, in a list or on a product page, and nobody can put it in a cart. An area with nothing for sale is not shown either. A cart or an order that already holds it goes on as before: its quantity or time can still be changed, and it can be paid and received.
 
-The sample products are plain and fit any shop: an e-book, a notebook, a mug, a class and a consultation. The earlier ones, about mending, are no longer for sale.
+The five general products are plain and fit any shop: an e-book, a notebook, a mug, a class and a consultation. The earlier ones, about mending, are no longer for sale. All other products are in an area of the category Bioscience: see "Bioscience" below.
 
-**Product page:** every product for sale has one, and `get_product` gives an agent the same: name, type, price, stock, description, facts, any warning, how, when and where the buyer receives it, and the terms. Buying works without it.
+**Product page:** every product for sale has one, and `get_product` gives an agent the same: name, type, price, stock, description, facts, any warning, how, when and where the buyer receives it, and the terms. Buying works without it. But only here does an agent see what else a product needs, so the tools tell it to look here before it fills the cart, and to tell the buyer.
 
-**Facts:** at most eight per product, with fixed names, so that products can be compared. Physical: Contents, Material, Size, Weight and, if it matters, Keep at. Digital: Format, Length, Language. Service: Duration, People, Bring, You leave with. Bring always names the purchase code too, because the buyer shows it there. The sizes and weights of the sample products are made up, like the places.
+**Facts:** at most eight per product, with fixed names, so that products can be compared. Physical: Contents, Material, Size, Weight and, if it matters, Keep at and Also needed: what the buyer must have already. Digital: Format, Length, Language. Service: Duration, People, Bring, You leave with. A product in an area starts with Group and, where people use another name for it, Also called. Bring always names the purchase code too, because the buyer shows it there. The sizes and weights of the sample products are made up, like the places.
 
-**Warning:** a danger, a limit on use, or both, only for a product that needs it. It is on the product page, in `find_products` and `get_product`, and in the notices before payment. The five sample products have none. A product card shows no warning, although it has a button to buy. So before a product with a card gets a warning, decide what its card shows.
+**Warning:** a danger, a limit on use, or both, only for a product that needs it. It is on the product page, in `find_products` and `get_product`, and in the notices before payment. The five general products have none. Only the five general products have a card with a button to buy. Before one of them gets a warning, its card must show it in full, right above the button. Every other product is a row that opens its product page, where the warning stands above the button.
 
 **Known limit of warnings:** the notices show each warning as it is now, but a payment does not check whether a warning changed after the checkout. So a buyer who has an order open while an update of the shop adds or corrects a warning can pay without having seen the new text. A product that needs a warning therefore has it from the day it is first sold. Solve this before the shop is hosted or shared with anyone.
 
-**Corrected texts:** at each start the shop writes the name, description, facts and warning of its sample products again. Prices, stock, files and places stay, and an order keeps the names it was checked out with.
+**Corrected texts:** at each start the shop writes the name, description, facts, warning and area of its sample products again, and the name and line of each area. Prices, stock, files and places stay, and an order keeps the names it was checked out with.
+
+## Bioscience
+The owner asked for one category with the products, files and services that shops for laboratories have. It is the one exception to "General purpose, no theme" in `CLAUDE.md`. It has no brand and no story either, and the landing page never names it: a buyer finds it on Products.
+
+**What goes in it:** one product for each kind of product that such shops have, 461 in all, in 14 areas. The texts, prices, sizes and files are our own, without a brand or a catalogue number of others. It is built one area at a time. These are there now:
+
+| Area | `area_id` | Type | Products |
+| --- | --- | --- | --- |
+| Labware and teaching | `labware` | Physical | 44 |
+| Lab guides and templates | `lab-files` | Digital | 22 |
+
+**An area** holds products of one type, at most 60, because one answer of `find_products` never holds more.
+
+**Finding a product:** `find_products` without input gives the five general products, the areas, and how many products it does not show. With an `area_id` it gives the products of that area. On the page, Products has a row that leads to the areas. There is no search by words yet, so no text may promise it.
+
+**Rules for each product**
+- **Physical:** the smallest real version, so that one person can carry it from a pickup point. It shows its weight, at most 25 kg.
+- **Digital:** a complete plain text file. When its group could suggest more than a text, such as software, a video or a course, the description says what it is not.
+- **Harmless:** the version with the least danger, and a warning where some danger is left. No product tells a person something about their own health.
+
+**Warnings** come from one list of texts, each with a code such as `HOT`. A product has at most two, the danger first.
+
+**To add an area:** its products as one file in `database/bioscience/`, its line in `database/bioscience-products.ts`, and the text of each digital product in `database/bioscience/files/`. Then the table above, and the numbers in `tests/areas.test.ts`. `npm test` checks every product against these rules. Only a reader can tell whether a product is harmless and has the right warning.
+
+**Left out for now:** 19 of the 480 kinds that were found. The shop sells to anybody without a name, so it cannot check a permit or an ethics approval. An animal or synthetic stand-in under the name of a human product would not be honest. Only the owner can decide to add them.
+- **From people (14):** human primary cells, induced stem cells, human whole blood, mixed human immune cells, isolated human immune cells, white cell concentrates, human plasma, human serum, human red blood cells, human cord blood, human bone marrow, blood from patients, human tissue samples, and the service human sample sourcing.
+- **To make viruses (3):** virus packaging kits, virus purification and titer kits, and the service virus packaging.
+- **With a permit only (2):** oxidisers and restricted salts, and controlled drug standards.
 
 ## Checkout
 5. An empty cart is refused. A physical line needs a valid pickup point (fixed list of three made-up ones). The buyer chooses it, so an agent that buys for somebody asks them. Without physical lines, none is asked for or stored.
@@ -39,7 +67,7 @@ The sample products are plain and fit any shop: an e-book, a notebook, a mug, a 
 
 ## Receive (only after payment)
 15. Digital: the connector returns the file content itself, as often as asked.
-16. Physical: `on_its_way` -> `ready_for_pickup` -> `collected`. `ready_at` is payment time plus 60 seconds, adjustable for tests, worked out on reading (no background job). Collecting early is refused and shows `ready_at`. Collecting twice returns the first `collected_at`. Collecting is simulated: `collect_parcel` stands for the buyer picking the parcel up, so an agent calls it only then. All physical lines travel as one parcel.
+16. Physical: `on_its_way` -> `ready_for_pickup` -> `collected`. `ready_at` is payment time plus 60 seconds, adjustable for tests, worked out on reading (no background job). Collecting early is refused and shows `ready_at`. Collecting twice returns the first `collected_at`. Collecting is simulated: `collect_parcel` stands for the buyer picking the parcel up, so an agent calls it only when the buyer says to. All physical lines travel as one parcel.
 17. Service: the line is `booked` at payment and shows the time, the place and "show your code". It is `finished` once its hour is over.
 18. Each order line shows its type, its status and the next action.
 
@@ -97,10 +125,12 @@ The list has the newest purchase first: its code, what is in it, the total, when
     - label: "Monday 4 January 2027, 15:00-16:00, Madrid time (UTC+1)"
 
 ## Notices
-Before the cart, and again before payment: tax and delivery are included; orders cannot be cancelled; and the warning of a product, if it has one. As soon as there is a code, and again before payment: without an account, a lost code cannot be recovered.
+Before the cart, and again before payment: tax and delivery are included; orders cannot be cancelled; the products are examples, so no parcel or booking is real and only the files are; and the warning of a product, if it has one. As soon as there is a code, and again before payment: without an account, a lost code cannot be recovered.
 
 ## Order of work
 E-book, then physical, then services with mixed carts, then the page. One tested commit and push each. After services, give a fresh agent only the tool descriptions and ask it to buy each type.
+
+Then Bioscience: a page for each product, the category with its first two areas, services, search by words, and the other areas one by one.
 
 ## Page
 Build `interface/` with a test-only local stand-in for the Claude link that passes calls to the real connector. Mark reading tools read-only. The page cannot fetch from 127.0.0.1.
@@ -136,5 +166,5 @@ Good to know:
 - The order of steps 3 and 4 does not matter. Without the database every call fails, and once it runs they work, without a restart of the app.
 - The Claude app and `npm run dev` can run at the same time. They share the same products, stock and orders.
 - Orders in the Claude app show no download links, because only `npm run dev` can serve them. `get_file` gives the same files.
-- After an update of the shop, quit the Claude app completely and open it again. Until then it runs the old shop, which does not know the new tools.
+- After an update of the shop, quit the Claude app completely and open it again. Until then it runs the old shop, which does not know the new tools and areas. An old shop also gives the products of all areas in one very long answer.
 - If it does not work, read `~/Library/Logs/Claude/mcp-server-online-shop.log`. If Node was updated or the project folder moved, the paths have changed: do steps 1, 2 and 4 again.

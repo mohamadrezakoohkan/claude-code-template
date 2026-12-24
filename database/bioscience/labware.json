@@ -1,0 +1,801 @@
+[
+  {
+    "id": "glass-beaker",
+    "name": "Glass beaker, 250 ml",
+    "description": "An open glass cup with a spout and a printed scale. Use it to mix, heat and pour up to 250 ml. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 690,
+    "stock": 60,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Beakers" },
+      { "name": "Contents", "value": "1 beaker" },
+      { "name": "Material", "value": "Heat-resistant glass (borosilicate)" },
+      { "name": "Size", "value": "7 cm wide, 9.5 cm high" },
+      { "name": "Weight", "value": "180 g" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "glass-bottle-with-screw-cap",
+    "name": "Glass bottle with screw cap, 500 ml",
+    "description": "A strong glass bottle with a plastic cap, a pouring ring and a printed scale. Use it to mix and keep liquids, and to see how much is left. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 990,
+    "stock": 60,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Bottles" },
+      { "name": "Also called", "value": "media bottle, laboratory bottle" },
+      { "name": "Contents", "value": "1 bottle, 1 screw cap, 1 pouring ring" },
+      { "name": "Material", "value": "Heat-resistant glass (borosilicate), plastic cap and ring" },
+      { "name": "Size", "value": "8.6 cm wide, 18 cm high" },
+      { "name": "Weight", "value": "400 g" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "carboy-with-tap",
+    "name": "Carboy with tap, 10 litres",
+    "description": "A large plastic bottle with a handle, a screw cap and a tap near the bottom. Use it to store water and to fill smaller bottles from it. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 4500,
+    "stock": 12,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Carboys and large containers" },
+      { "name": "Also called", "value": "aspirator bottle" },
+      { "name": "Contents", "value": "1 carboy with tap and screw cap" },
+      { "name": "Material", "value": "Plastic (polypropylene)" },
+      { "name": "Size", "value": "24 cm wide, 38 cm high" },
+      { "name": "Weight", "value": "1.4 kg" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "glass-jar-with-lid",
+    "name": "Glass jar with lid, 250 ml",
+    "description": "A clear glass jar with a wide opening and a screw lid. Use it to keep powders, seeds or other samples that you take out with a spoon. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 450,
+    "stock": 80,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Jars" },
+      { "name": "Also called", "value": "wide-mouth jar" },
+      { "name": "Contents", "value": "1 jar and 1 lid" },
+      { "name": "Material", "value": "Glass, plastic lid" },
+      { "name": "Size", "value": "7 cm wide, 9 cm high" },
+      { "name": "Weight", "value": "220 g" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "conical-flask",
+    "name": "Conical flask, 250 ml",
+    "description": "A cone-shaped glass flask with a narrow neck and a printed scale. Use it to swirl and heat a liquid: the neck helps to keep it in. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 790,
+    "stock": 60,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Flasks" },
+      { "name": "Also called", "value": "Erlenmeyer flask" },
+      { "name": "Contents", "value": "1 flask, without a stopper" },
+      { "name": "Material", "value": "Heat-resistant glass (borosilicate)" },
+      { "name": "Size", "value": "8.5 cm wide, 14 cm high" },
+      { "name": "Weight", "value": "160 g" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "glass-measuring-cylinder",
+    "name": "Glass measuring cylinder, 100 ml",
+    "description": "A tall, narrow glass tube on a wide foot, with a line for each ml. Use it to measure up to 100 ml of a liquid. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 1290,
+    "stock": 40,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Measuring cylinders" },
+      { "name": "Also called", "value": "graduated cylinder" },
+      { "name": "Contents", "value": "1 measuring cylinder" },
+      { "name": "Material", "value": "Heat-resistant glass (borosilicate)" },
+      { "name": "Size", "value": "Foot 7 cm wide, 26 cm high" },
+      { "name": "Weight", "value": "220 g" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "glass-funnel",
+    "name": "Glass funnel, 75 mm",
+    "description": "A glass cone with a thin stem. Use it to fill narrow bottles, or put a folded filter paper in it to take solid bits out of a liquid. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 690,
+    "stock": 40,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Funnels" },
+      { "name": "Contents", "value": "1 funnel, without filter paper" },
+      { "name": "Material", "value": "Heat-resistant glass (borosilicate)" },
+      { "name": "Size", "value": "7.5 cm wide, 14 cm high" },
+      { "name": "Weight", "value": "100 g" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "plastic-weighing-boats",
+    "name": "Plastic weighing boats, pack of 100",
+    "description": "A pack of light, shallow dishes for a balance. Use them to weigh a powder: you bend the dish to a spout and pour the powder out. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 990,
+    "stock": 60,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Evaporating and weighing dishes" },
+      { "name": "Also called", "value": "weighing dish, weigh boat" },
+      { "name": "Contents", "value": "100 dishes" },
+      { "name": "Material", "value": "Plastic (polystyrene)" },
+      { "name": "Size", "value": "8.5 x 8.5 x 2.4 cm each" },
+      { "name": "Weight", "value": "280 g" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "porcelain-crucible-with-lid",
+    "name": "Porcelain crucible with lid, 30 ml",
+    "description": "A small cup for heat up to 1000 °C. Use it in a furnace, an oven for very high heat, to burn a small, dry sample until only the ash is left. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 890,
+    "stock": 30,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Crucibles" },
+      { "name": "Contents", "value": "1 crucible and 1 lid" },
+      { "name": "Material", "value": "Glazed porcelain" },
+      { "name": "Size", "value": "4.8 cm wide, 3.8 cm high" },
+      { "name": "Weight", "value": "80 g" },
+      { "name": "Also needed", "value": "A furnace for 1000 °C, long tongs, heat-proof gloves and a fume hood" }
+    ],
+    "warnings": ["HOT"]
+  },
+  {
+    "id": "glass-condenser",
+    "name": "Glass condenser, 300 mm",
+    "description": "A glass tube inside a wider one, with cold water running between them. Use it to cool steam until it turns back into water. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 2900,
+    "stock": 20,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Distillation glassware" },
+      { "name": "Also called", "value": "Liebig condenser" },
+      { "name": "Contents", "value": "1 condenser, without flasks and tubing" },
+      { "name": "Material", "value": "Heat-resistant glass (borosilicate)" },
+      { "name": "Size", "value": "Cooling part 300 mm, whole length 43 cm, joints 29/32" },
+      { "name": "Weight", "value": "400 g" },
+      { "name": "Also needed", "value": "Flasks with 29/32 joints, a heater, 2 stands with clamps, tubing, a cold tap" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "plastic-desiccator",
+    "name": "Plastic desiccator, 150 mm",
+    "description": "A clear plastic pot with a tight lid and a shelf with holes. Use it to keep samples dry: they stand on the shelf, with drying beads below it. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 5900,
+    "stock": 10,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Desiccators" },
+      { "name": "Also called", "value": "drying jar" },
+      { "name": "Contents", "value": "1 pot, 1 lid and 1 shelf, for use without vacuum" },
+      { "name": "Material", "value": "Clear plastic lid (polycarbonate), plastic pot (polypropylene)" },
+      { "name": "Size", "value": "21 cm wide, 23 cm high, shelf 14 cm wide" },
+      { "name": "Weight", "value": "1.1 kg" },
+      { "name": "Also needed", "value": "Silica gel beads" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "glass-test-tubes",
+    "name": "Glass test tubes, pack of 50",
+    "description": "A pack of thin glass tubes with a round bottom, without caps. Use them to mix and compare small amounts of liquid. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 1490,
+    "stock": 50,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Culture and test tubes" },
+      { "name": "Contents", "value": "50 tubes of about 20 ml" },
+      { "name": "Material", "value": "Heat-resistant glass (borosilicate)" },
+      { "name": "Size", "value": "16 mm wide, 150 mm long each" },
+      { "name": "Weight", "value": "800 g" },
+      { "name": "Also needed", "value": "A test tube rack" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "conical-tubes",
+    "name": "Conical tubes, 50 ml, pack of 25",
+    "description": "A pack of plastic tubes with a pointed bottom, a screw cap and a scale. Use them to keep liquids, or to spin them so that solid bits sink down. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 1490,
+    "stock": 60,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Centrifuge tubes" },
+      { "name": "Also called", "value": "centrifuge tube" },
+      { "name": "Contents", "value": "25 sterile tubes with caps" },
+      { "name": "Material", "value": "Plastic (polypropylene), caps of polyethylene" },
+      { "name": "Size", "value": "30 mm wide, 115 mm long each" },
+      { "name": "Weight", "value": "400 g" },
+      { "name": "Also needed", "value": "A rack for 50 ml tubes, and a centrifuge if you want to spin them" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "glass-sample-vials",
+    "name": "Glass sample vials, 20 ml, pack of 50",
+    "description": "A pack of small, clear glass bottles with screw caps. Use them to keep small samples of a liquid or a powder. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 3500,
+    "stock": 30,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Vials" },
+      { "name": "Also called", "value": "scintillation vial" },
+      { "name": "Contents", "value": "50 vials and 50 screw caps" },
+      { "name": "Material", "value": "Glass (borosilicate), plastic caps" },
+      { "name": "Size", "value": "28 mm wide, 61 mm high each" },
+      { "name": "Weight", "value": "1.1 kg" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "cryogenic-vials",
+    "name": "Cryogenic vials, 2 ml, pack of 50",
+    "description": "A pack of small plastic tubes with screw caps, made for deep cold. Use them to keep small samples in a deep freezer, down to -80 °C. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 2900,
+    "stock": 40,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Cryogenic vials" },
+      { "name": "Also called", "value": "cryovial, freezer tube" },
+      { "name": "Contents", "value": "50 sterile vials with caps" },
+      { "name": "Material", "value": "Plastic (polypropylene), silicone sealing ring" },
+      { "name": "Size", "value": "12.5 mm wide, 48 mm high each" },
+      { "name": "Weight", "value": "140 g" },
+      { "name": "Also needed", "value": "A deep freezer, and thick, dry gloves to take the vials out" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "plastic-cuvettes",
+    "name": "Plastic cuvettes, pack of 100",
+    "description": "A pack of small, clear, square tubes for a photometer, a device that measures light. Use them to measure the colour of a liquid, but not with UV light. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 1590,
+    "stock": 40,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Cuvettes" },
+      { "name": "Also called", "value": "photometer cell" },
+      { "name": "Contents", "value": "100 cuvettes of 4.5 ml" },
+      { "name": "Material", "value": "Clear plastic (polystyrene)" },
+      { "name": "Size", "value": "12.5 x 12.5 x 45 mm each" },
+      { "name": "Weight", "value": "380 g" },
+      { "name": "Also needed", "value": "A photometer for cuvettes with a light path of 10 mm" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "plastic-petri-dishes",
+    "name": "Plastic Petri dishes, 90 mm, pack of 20",
+    "description": "A pack of flat, clear, round dishes with loose lids. Use them to sprout seeds, look at insects or grow harmless microbes. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 990,
+    "stock": 60,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Petri dishes" },
+      { "name": "Also called", "value": "culture dish" },
+      { "name": "Contents", "value": "20 sterile, empty dishes with lids" },
+      { "name": "Material", "value": "Clear plastic (polystyrene)" },
+      { "name": "Size", "value": "90 mm wide, 15 mm high each" },
+      { "name": "Weight", "value": "360 g" },
+      { "name": "Also needed", "value": "For microbes: agar, a jelly with food for them" }
+    ],
+    "warnings": ["USED"]
+  },
+  {
+    "id": "clear-microplates",
+    "name": "Clear microplates, 96 wells, pack of 10",
+    "description": "A pack of flat plates with 96 small wells, each for up to 0.3 ml. Use them to test many small samples side by side. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 2500,
+    "stock": 40,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Microplates" },
+      { "name": "Also called", "value": "microtitre plate, multiwell plate" },
+      { "name": "Contents", "value": "10 plates, without lids" },
+      { "name": "Material", "value": "Clear plastic (polystyrene)" },
+      { "name": "Size", "value": "12.8 x 8.5 x 1.4 cm each" },
+      { "name": "Weight", "value": "600 g" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "pcr-tube-strips-with-caps",
+    "name": "PCR tube strips with caps, 0.2 ml",
+    "description": "A pack of 120 strips of 8 thin tubes. Use them for PCR, a reaction that copies one piece of DNA many times: the thin wall lets heat through fast. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 5900,
+    "stock": 30,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "PCR tubes and plates" },
+      { "name": "Also called", "value": "8-tube strip" },
+      { "name": "Contents", "value": "120 strips of 8 tubes and 120 strips of 8 caps" },
+      { "name": "Material", "value": "Plastic (polypropylene)" },
+      { "name": "Size", "value": "Each tube 6 mm wide, 21 mm high" },
+      { "name": "Weight", "value": "380 g" },
+      { "name": "Also needed", "value": "A PCR machine" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "stretch-sealing-film",
+    "name": "Stretch sealing film, 20 m roll",
+    "description": "A roll of waxy film that stretches and sticks to glass and plastic. Use it to close beakers, tubes and dishes, so that they dry out more slowly. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 1990,
+    "stock": 50,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Sealing films and mats" },
+      { "name": "Also called", "value": "laboratory film" },
+      { "name": "Contents", "value": "1 roll with paper backing" },
+      { "name": "Material", "value": "Wax and soft plastic (polyolefin)" },
+      { "name": "Size", "value": "10 cm wide, 20 m long" },
+      { "name": "Weight", "value": "320 g" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "rack-for-15-and-50-ml-tubes",
+    "name": "Rack for 15 and 50 ml tubes",
+    "description": "A plastic rack with 30 holes for tubes of 15 ml and 20 holes for tubes of 50 ml. Use it to keep tubes upright and in order. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 1290,
+    "stock": 40,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Tube racks" },
+      { "name": "Also called", "value": "tube holder" },
+      { "name": "Contents", "value": "1 rack, without tubes" },
+      { "name": "Material", "value": "Plastic (polypropylene)" },
+      { "name": "Size", "value": "30 x 17 x 6 cm" },
+      { "name": "Weight", "value": "320 g" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "pipette-tips",
+    "name": "Pipette tips, 200 microlitres, bag of 1000",
+    "description": "A bag of small plastic points for a pipette, a tool that measures a few drops. Use a new one for each liquid, so that nothing gets mixed. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 1490,
+    "stock": 80,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Pipette tips" },
+      { "name": "Also called", "value": "yellow tip" },
+      { "name": "Contents", "value": "1000 tips, not sterile" },
+      { "name": "Material", "value": "Plastic (polypropylene)" },
+      { "name": "Size", "value": "51 mm long each" },
+      { "name": "Weight", "value": "350 g" },
+      { "name": "Also needed", "value": "A pipette for up to 200 microlitres" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "robot-pipette-tips",
+    "name": "Robot pipette tips, 1000 microlitres",
+    "description": "A pack of 480 black tips for a robot that moves liquids. Use them when the robot has to feel where the liquid starts: they conduct electricity. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 6900,
+    "stock": 20,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Robot pipette tips" },
+      { "name": "Also called", "value": "conductive tip" },
+      { "name": "Contents", "value": "5 racks of 96 tips" },
+      { "name": "Material", "value": "Plastic with carbon (polypropylene)" },
+      { "name": "Size", "value": "95 mm long each" },
+      { "name": "Weight", "value": "1.1 kg" },
+      { "name": "Also needed", "value": "A pipetting robot that takes conductive tips of this size" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "sterile-pipettes",
+    "name": "Sterile pipettes, 10 ml, pack of 50",
+    "description": "A pack of long plastic tubes with a scale, each in its own wrapper. Use each one once, with a pipette filler, to move up to 10 ml of liquid. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 2500,
+    "stock": 40,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Serological pipettes" },
+      { "name": "Also called", "value": "serological pipette" },
+      { "name": "Contents", "value": "50 pipettes, each wrapped" },
+      { "name": "Material", "value": "Clear plastic (polystyrene)" },
+      { "name": "Size", "value": "34 cm long each" },
+      { "name": "Weight", "value": "700 g" },
+      { "name": "Also needed", "value": "A pipette filler, a hand tool that draws the liquid up" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "plastic-transfer-pipettes",
+    "name": "Plastic transfer pipettes, 3 ml, 100 pieces",
+    "description": "A pack of soft plastic droppers with a scale up to 3 ml. Use them to move a little liquid: squeeze the top, and let go to pick the liquid up. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 990,
+    "stock": 80,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Transfer pipettes" },
+      { "name": "Also called", "value": "Pasteur pipette, dropper" },
+      { "name": "Contents", "value": "100 pipettes, not sterile" },
+      { "name": "Material", "value": "Soft plastic (polyethylene)" },
+      { "name": "Size", "value": "15 cm long each" },
+      { "name": "Weight", "value": "220 g" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "glass-burette",
+    "name": "Glass burette, 50 ml",
+    "description": "A long glass tube with a scale and a small tap at the bottom. Use it to add a liquid drop by drop, and to read how much you have added. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 2900,
+    "stock": 15,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Burettes" },
+      { "name": "Also called", "value": "buret" },
+      { "name": "Contents", "value": "1 burette with tap" },
+      { "name": "Material", "value": "Glass (borosilicate), PTFE tap" },
+      { "name": "Size", "value": "75 cm long, a line for each 0.1 ml" },
+      { "name": "Weight", "value": "300 g" },
+      { "name": "Also needed", "value": "A stand with a clamp" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "pipetting-trays",
+    "name": "Pipetting trays, 50 ml, pack of 50",
+    "description": "A pack of small open troughs with a V-shaped bottom. Use them to fill a pipette that takes up liquid with 8 or 12 tips at once. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 2900,
+    "stock": 30,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Reagent reservoirs" },
+      { "name": "Also called", "value": "reagent reservoir, reagent trough" },
+      { "name": "Contents", "value": "50 trays, not sterile" },
+      { "name": "Material", "value": "Plastic (polystyrene)" },
+      { "name": "Size", "value": "13 x 6 x 3 cm each" },
+      { "name": "Weight", "value": "700 g" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "round-filter-paper",
+    "name": "Round filter paper, 110 mm, box of 100",
+    "description": "A box of white paper circles that let liquid through and hold back solid bits. Use one folded in a funnel. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 990,
+    "stock": 60,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Filter papers and discs" },
+      { "name": "Contents", "value": "100 paper circles" },
+      { "name": "Material", "value": "Cellulose, holds back grains above about 10 micrometres" },
+      { "name": "Size", "value": "110 mm wide each" },
+      { "name": "Weight", "value": "130 g" },
+      { "name": "Also needed", "value": "A funnel, 75 mm wide or more" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "membrane-filters",
+    "name": "Membrane filters, 0.45 micrometres",
+    "description": "A pack of 100 thin discs with very small holes. Use them to catch fine particles from water for a test, not to make water fit to drink. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 6500,
+    "stock": 20,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Membrane filters" },
+      { "name": "Contents", "value": "100 discs, not sterile" },
+      { "name": "Material", "value": "Cellulose acetate with holes of 0.45 micrometres" },
+      { "name": "Size", "value": "47 mm wide each" },
+      { "name": "Weight", "value": "60 g" },
+      { "name": "Also needed", "value": "A holder for 47 mm discs, a thick-walled filter flask and a vacuum pump" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "sterile-syringe-filters",
+    "name": "Sterile syringe filters, 0.2 micrometres",
+    "description": "A pack of 50 small plastic discs with a very fine filter inside. Use them on a syringe to take bacteria out of a liquid, not to make water fit to drink. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 6900,
+    "stock": 20,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Syringe filters" },
+      { "name": "Contents", "value": "50 filters, each wrapped, without syringes" },
+      { "name": "Material", "value": "Plastic case (acrylic), filter of polyethersulfone, 0.2 micrometres" },
+      { "name": "Size", "value": "25 mm wide each" },
+      { "name": "Weight", "value": "250 g" },
+      { "name": "Also needed", "value": "Syringes with a screw end (Luer lock)" }
+    ],
+    "warnings": ["USE"]
+  },
+  {
+    "id": "vacuum-filter-unit",
+    "name": "Vacuum filter unit, 500 ml",
+    "description": "A plastic funnel with a very fine filter on top of a bottle, for one use. Use it to take bacteria out of a liquid before you give it to growing cells. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 1590,
+    "stock": 30,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Bottle top and vacuum filters" },
+      { "name": "Contents", "value": "1 sterile unit: funnel with filter, bottle of 500 ml, screw cap" },
+      { "name": "Material", "value": "Plastic (polystyrene), filter of polyethersulfone, 0.2 micrometres" },
+      { "name": "Size", "value": "12 cm wide, 26 cm high" },
+      { "name": "Weight", "value": "280 g" },
+      { "name": "Also needed", "value": "A vacuum pump with tubing" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "filter-plate",
+    "name": "Filter plate, 96 wells",
+    "description": "A plate with 96 small wells, each with a fine filter as its bottom. Use it to filter 96 small samples at once into a second plate below it. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 2490,
+    "stock": 20,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Filter plates" },
+      { "name": "Contents", "value": "1 plate, without the second plate" },
+      { "name": "Material", "value": "Plastic (polypropylene), filters of PVDF with holes of 0.45 micrometres" },
+      { "name": "Size", "value": "12.8 x 8.6 x 2 cm" },
+      { "name": "Weight", "value": "100 g" },
+      { "name": "Also needed", "value": "A second plate, and a vacuum manifold or a centrifuge for plates" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "centrifugal-filters",
+    "name": "Centrifugal filters, 0.5 ml, pack of 24",
+    "description": "A pack of small tubes with a very fine filter. Use them in a centrifuge, a machine that spins tubes: water and salt run through, large proteins stay. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 12000,
+    "stock": 12,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Centrifugal filters" },
+      { "name": "Also called", "value": "spin filter, spin concentrator" },
+      { "name": "Contents", "value": "24 filters and 48 tubes to put them in" },
+      { "name": "Material", "value": "Plastic tubes, cellulose filter that holds back proteins above 10 kDa" },
+      { "name": "Weight", "value": "160 g" },
+      { "name": "Also needed", "value": "A centrifuge for tubes of 1.5 to 2 ml" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "dialysis-tubing-for-samples",
+    "name": "Dialysis tubing for samples, 10 m",
+    "description": "A roll of thin, flat tube with holes so small that salt goes through and proteins stay in. Use it to wash the salt out of a protein sample. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 5900,
+    "stock": 15,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Dialysis tubing" },
+      { "name": "Contents", "value": "1 roll of 10 m, without clips" },
+      { "name": "Material", "value": "Cellulose film, holds back molecules above about 14 kDa" },
+      { "name": "Size", "value": "43 mm wide when flat" },
+      { "name": "Weight", "value": "110 g" },
+      { "name": "Also needed", "value": "Clips or string to close the ends" }
+    ],
+    "warnings": ["USE"]
+  },
+  {
+    "id": "filtration-manifold",
+    "name": "Filtration manifold, 3 places",
+    "description": "A steel pipe on feet with 3 taps, for 3 filter funnels side by side. Use it with a vacuum pump to filter 3 samples at once. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 39000,
+    "stock": 5,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Filtration manifolds" },
+      { "name": "Contents", "value": "1 manifold with 3 taps, without funnels" },
+      { "name": "Material", "value": "Stainless steel, plastic taps" },
+      { "name": "Size", "value": "46 x 12 x 15 cm" },
+      { "name": "Weight", "value": "3.5 kg" },
+      { "name": "Also needed", "value": "3 filter funnels, stoppers, a vacuum pump and a thick-walled filter flask" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "test-sieve",
+    "name": "Test sieve, 100 micrometres",
+    "description": "A round steel frame with a fine wire net: its holes are 0.1 mm wide. Use it to sort dry sand or powder by the size of the grains. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 5900,
+    "stock": 12,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Sieves" },
+      { "name": "Also called", "value": "laboratory sieve" },
+      { "name": "Contents", "value": "1 sieve, without pan and lid" },
+      { "name": "Material", "value": "Stainless steel" },
+      { "name": "Size", "value": "20 cm wide, 5 cm high" },
+      { "name": "Weight", "value": "500 g" },
+      { "name": "Also needed", "value": "A pan and a lid that fit, and a dust mask against the fine dust" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "steel-tweezers",
+    "name": "Steel tweezers, 130 mm",
+    "description": "A pair of steel tweezers with rounded tips. Use it to pick up small things, such as filters, seeds and weights, without touching them. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 590,
+    "stock": 80,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Forceps, tongs and scissors" },
+      { "name": "Also called", "value": "forceps" },
+      { "name": "Contents", "value": "1 pair of tweezers" },
+      { "name": "Material", "value": "Stainless steel" },
+      { "name": "Size", "value": "13 cm long" },
+      { "name": "Weight", "value": "40 g" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "stand-with-clamp",
+    "name": "Stand with clamp, 60 cm",
+    "description": "A heavy steel plate with an upright rod and a clamp that slides up and down. Use it to hold a flask, a tube or a burette in place. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 2900,
+    "stock": 15,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Stands and clamps" },
+      { "name": "Also called", "value": "retort stand, ring stand" },
+      { "name": "Contents", "value": "1 base plate, 1 rod, 1 clamp, 1 clamp holder" },
+      { "name": "Material", "value": "Painted steel base, steel rod, aluminium clamp" },
+      { "name": "Size", "value": "21 x 14 x 60 cm" },
+      { "name": "Weight", "value": "2.2 kg" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "magnetic-stirring-bars",
+    "name": "Magnetic stirring bars, set of 5",
+    "description": "A set of small magnets in smooth white plastic. Use one in a beaker on a magnetic stirrer, a machine that makes it turn and mix the liquid. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 1590,
+    "stock": 40,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Stirring bars" },
+      { "name": "Also called", "value": "stir bar, magnetic flea" },
+      { "name": "Contents", "value": "5 bars: 10, 20, 30, 40 and 50 mm long" },
+      { "name": "Material", "value": "Magnet with a PTFE coating" },
+      { "name": "Weight", "value": "80 g" },
+      { "name": "Also needed", "value": "A magnetic stirrer" }
+    ],
+    "warnings": ["CHILD"]
+  },
+  {
+    "id": "silicone-stoppers",
+    "name": "Silicone stoppers, set of 10",
+    "description": "A set of soft plugs in 10 sizes, without holes. Use them to close flasks, bottles and test tubes that are not being heated. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 2490,
+    "stock": 30,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Closures and seals" },
+      { "name": "Also called", "value": "bung" },
+      { "name": "Contents", "value": "10 stoppers in 10 sizes" },
+      { "name": "Material", "value": "Silicone, without latex" },
+      { "name": "Size", "value": "From 15 to 50 mm wide at the top" },
+      { "name": "Weight", "value": "320 g" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "porcelain-mortar-and-pestle",
+    "name": "Porcelain mortar and pestle, 10 cm",
+    "description": "A thick bowl and a short, heavy stick with a round end. Use them to grind dry samples, such as grain or dried leaves, to a powder. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 1490,
+    "stock": 30,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Mortars and pestles" },
+      { "name": "Contents", "value": "1 mortar and 1 pestle" },
+      { "name": "Material", "value": "Porcelain, rough on the grinding side" },
+      { "name": "Size", "value": "10 cm wide, 5.5 cm high" },
+      { "name": "Weight", "value": "650 g" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "dna-from-fruit-class-kit",
+    "name": "DNA from fruit class kit, 30 pupils",
+    "description": "A kit for a school class to take DNA out of strawberries and see it as white threads. The fruit and the alcohol are not included. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 5900,
+    "stock": 12,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Teaching kits" },
+      { "name": "Contents", "value": "1 kit for 30 pupils: 30 tubes, 30 bags, 30 filters, salt, soap, printed guide" },
+      { "name": "Material", "value": "Plastic tubes and bags, paper filters, table salt, washing-up liquid" },
+      { "name": "Weight", "value": "1 kg" },
+      { "name": "Also needed", "value": "30 strawberries, ice, 300 ml of ethanol, 95%, which catches fire easily" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "heart-model",
+    "name": "Heart model, life size",
+    "description": "A plastic model of a human heart on a stand, which opens in 2 parts. Use it to show the 4 chambers, the valves and the large blood vessels. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 4500,
+    "stock": 12,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Anatomy models" },
+      { "name": "Contents", "value": "1 heart in 2 parts, 1 stand, 1 list of the parts" },
+      { "name": "Material", "value": "Painted plastic (PVC)" },
+      { "name": "Size", "value": "12 x 10 x 19 cm with stand" },
+      { "name": "Weight", "value": "700 g" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "printed-lab-methods-handbook",
+    "name": "Printed lab methods handbook, 200 pages",
+    "description": "A paper book that explains 40 basic methods step by step, from weighing to filtering. Use it to look something up at the bench. A physical product: you collect it at a pickup point.",
+    "type": "physical",
+    "price_euro_cents": 2490,
+    "stock": 30,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Printed science books" },
+      { "name": "Also called", "value": "laboratory manual" },
+      { "name": "Contents", "value": "1 book in English, with drawings" },
+      { "name": "Material", "value": "Paper, soft cover" },
+      { "name": "Size", "value": "15 x 21 x 1.2 cm" },
+      { "name": "Weight", "value": "380 g" }
+    ],
+    "warnings": []
+  }
+]

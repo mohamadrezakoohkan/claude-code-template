@@ -1,0 +1,156 @@
+APPLICATION NOTE: HARDNESS OF TAP WATER
+
+An example of a short report on measuring with test strips
+
+
+An application note shows how somebody measured something, so that you can do
+the same. This one measures the hardness of tap water: how much calcium and
+magnesium is in it. Together they leave the white crust in a kettle.
+
+All results in this note are made up. They show how a report looks, and they
+say nothing about the water of a real place.
+
+Before you start: let the boiled water cool down in the pan. Hot water burns,
+and it can crack a glass. Do not drink from a glass in which you dipped a
+strip.
+
+
+1. In short
+
+Three kinds of water were measured three times each with test strips. The
+strips showed clearly which water was hard and which was soft. They cannot show
+small differences, and they say nothing about whether the water is good to
+drink.
+
+
+2. The question
+
+Does a water softener work, and does boiling make water softer?
+
+
+3. How hardness is written
+
+This note writes hardness in mg per litre, as if all of it were lime (calcium
+carbonate). Many packs of strips do the same.
+
+Up to 60 mg per litre: soft.
+
+From 61 to 120 mg per litre: medium.
+
+From 121 to 180 mg per litre: hard.
+
+Above 180 mg per litre: very hard.
+
+Other countries and packs use other borders. Some use German degrees: 1 degree
+is about 18 mg per litre.
+
+
+4. What was used
+
+Test strips for water hardness, with these steps on the colour chart: 0, 50,
+120, 180, 250 and 425 mg per litre.
+
+5 clean glasses, each rinsed with the water that goes in it.
+
+A pan to boil the water in, and a clock that shows seconds.
+
+Distilled water, as a check that should give 0.
+
+Bottled mineral water with its calcium and magnesium on the label, as a second
+check.
+
+
+5. The samples
+
+Sample 1: cold water from the kitchen tap.
+
+Sample 2: cold water from a tap behind the water softener.
+
+Sample 3: water from the kitchen tap, boiled for 5 minutes and cooled down.
+Only the clear water was used, without the white grains at the bottom.
+
+
+6. The steps
+
+Let the tap run for 1 minute, then fill the glass.
+
+Wait until all samples are at room temperature.
+
+Dip a strip for as long as the pack says, often 1 second. Do not stir with it.
+
+Shake off the drops and hold the strip flat.
+
+Wait for as long as the pack says, then compare the colour with the chart in
+daylight.
+
+Write the number down before you measure the next one.
+
+Use a new strip each time. Measure each sample three times.
+
+
+7. The check
+
+Hardness can be worked out from a label: calcium times 2.5, plus magnesium
+times 4.1, both in mg per litre.
+
+The label of the mineral water said 80 mg of calcium and 25 mg of magnesium per
+litre. So 80 x 2.5 = 200, and 25 x 4.1 = 102.5. Together that is about 300 mg
+per litre.
+
+The strip showed 250, the step that is closest to 300. The distilled water
+showed 0. So the strips were good enough to use.
+
+
+8. The results (made up)
+
+Sample 1, kitchen tap: 250, 250 and 250 mg per litre. Very hard.
+
+Sample 2, behind the softener: 50, 50 and 50 mg per litre. Soft.
+
+Sample 3, boiled: 180, 120 and 180 mg per litre. Hard, and less so than before.
+
+
+9. What it means
+
+The softener works: the water that comes out of it is much softer than the
+water that goes in.
+
+Boiling helps a little. Part of the calcium turns into solid lime and falls to
+the bottom. The rest stays in the water.
+
+The three results of sample 3 differ by one step. That is normal when a colour
+lies between two fields of the chart.
+
+
+10. What it does not say
+
+A strip has steps, so a result can be wrong by one step. For an exact number, a
+laboratory uses another method.
+
+Hardness does not tell whether water is fit to drink. Germs, lead and nitrate
+do not change the colour of this strip.
+
+Strips grow old. Close the tube at once, and look at the date on it.
+
+
+11. Your own report
+
+Date and place: ____
+
+Strip and its date: ____
+
+Check with distilled water: ____
+
+Check with mineral water, expected and found: ____
+
+Sample, with its three results: ____
+
+What it means: ____
+
+What it does not say: ____
+
+Next, measure your own tap water and write a note of one page with the same
+headings.
+
+
+THE END

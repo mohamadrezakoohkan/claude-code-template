@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { openPage, type PagePart } from './page-without-browser.ts';
-import { assertForPeople, openShopPage, openStandIn, page, type ShopPage, useMcp } from './shop-page.ts';
+import { assertForPeople, finishReading, openShopPage, openStandIn, page, type ShopPage, useMcp } from './shop-page.ts';
 import {
   type CartResult,
   classId,
@@ -39,7 +39,11 @@ type ProductInFull = Product & {
   next_step: string;
 };
 
-const terms = ['Tax and delivery are included in the prices.', 'An order cannot be cancelled once it is paid.'];
+const terms = [
+  'Tax and delivery are included in the prices.',
+  'An order cannot be cancelled once it is paid.',
+  'The products are examples: no parcel or booking is real, only the files are.',
+];
 const firstTime = '2027-01-04T10:00:00+01:00';
 
 const findProducts = async (shop: TestShop) => (await shop.call<{ products: Product[] }>('find_products')).products;
@@ -74,7 +78,7 @@ test('get_product shows the same as find_products, with facts that can be compar
     const thingsToBring = facts.find(({ name }) => name === 'Bring')?.value;
     if (product.type === 'service') assert.match(thingsToBring ?? '', /purchase code/, 'the buyer shows it there');
     assertForPeople(how_to_receive);
-    assert.deepEqual(notices, terms, 'the third notice is about a code, which this buyer does not have yet');
+    assert.deepEqual(notices, terms, 'the notice about the code is missing, because this buyer has none yet');
     assert.ok(next_step.length > 0);
   }
 
@@ -131,7 +135,7 @@ test('get_product refuses a product that is unknown or no longer for sale, and a
   await shop.call('checkout', { purchase_code, pickup_point_id: 'old-market' });
   assert.equal(
     await shop.callAndFail('get_product', { product_id: 'no-such-product' }),
-    'The shop does not have this product. Call find_products to see the product_id of every product.',
+    'The shop does not have this product. Call find_products with an area_id to find the product_id of a product.',
   );
 });
 
@@ -158,17 +162,10 @@ test('a warning is in the list, with the product and in the order until it is pa
   assert.deepEqual((await shop.call<OrderResult>('pay_order', paymentFor(order))).notices, []);
 });
 
-test('no sample product has a warning, because a card has a button to buy and shows none', async (t) => {
-  // Before a product with a card gets a warning, its card must show it: see "Warning" in PRODUCT_RULES.md.
+test('none of the five general products has a warning, because their cards have a button to buy and show none', async (t) => {
+  // Before one of them gets a warning, its card must show it: see "Warning" in PRODUCT_RULES.md.
   for (const { name, warning } of await findProducts(await openTestShop(t))) assert.equal(warning, null, name);
 });
-
-/** Waits for what the page reads without a button, such as the products again after a door. */
-async function finishReading(screen: ShopPage): Promise<void> {
-  const deadline = Date.now() + 5000;
-  while (screen.calls.some((call) => !call.isAnswered) && Date.now() < deadline) await sleep(5);
-  await sleep(5); // so that the page has drawn it
-}
 
 const titleOf = (screen: ShopPage) => screen.part('view-title').textContent;
 const focusOf = (screen: ShopPage) => screen.document.activeElement.id;
@@ -334,6 +331,17 @@ test('a button that a press leaves under the cart bar is scrolled into view, and
   assert.equal(button.isScrolledTo, true);
 });
 
+test('the styles hear how high the cart bar is, so that it covers nothing when enlarged text makes it higher', async (t) => {
+  assert.match(page, /html \{ scroll-padding-block: [^;]*var\(--cart-bar-height/);
+  const screen = await openShopPage(t, await openTestShop(t));
+  const height = () => screen.document.sizes.get('--cart-bar-height');
+  await screen.press('door-physical');
+  assert.equal(height(), '0px');
+  screen.part('cart-bar').place = { top: 649, bottom: 800 };
+  await screen.press(`set-${mugId}`);
+  assert.equal(height(), '151px');
+});
+
 test('when the shop cannot be reached, the page stays at the card that says why, not at the button that was pressed', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code } = await fillCart(shop, { [ebookId]: 1 }); // so the cart bar is there
@@ -487,7 +495,7 @@ test('when the shop does not answer about a product, the buyer stays at its card
 /** What the Claude app gives to a page that it reloads while this product was open. */
 function reloadedAt(productId: string, code: string | null = null) {
   let snapshot!: () => object;
-  const data = { code, view: 'product', productType: 'physical', productId };
+  const data = { code, view: 'product', productType: 'physical', areaId: null, productId };
   return { hot: { data, snapshot: (take: () => object) => (snapshot = take) }, data, snapshot: () => ({ ...snapshot() }) };
 }
 

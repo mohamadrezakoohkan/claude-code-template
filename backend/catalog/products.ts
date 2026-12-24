@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
 import { BuyerError } from '../buyer-error.ts';
+import { type Area, findAreas } from './areas.ts';
 
 export type ProductType = 'digital' | 'physical' | 'service';
 
@@ -22,16 +23,37 @@ type OrderedProduct = { product_id: string; type: ProductType; quantity: number 
 
 const productColumns = 'id AS product_id, name, description, type, price_euro_cents, stock, warning';
 
-export async function findProducts(db: Pool): Promise<Product[]> {
-  const products = await db.query<Product>(`SELECT ${productColumns} FROM products WHERE is_for_sale ORDER BY name`);
-  return products.rows;
+/** An agent reads an answer in one go, so no answer holds more products than this. A test keeps every area below it. */
+export const mostProductsInAnswer = 60;
+
+export type FoundProducts = {
+  products: Product[];
+  areas: Area[];
+  /** How many of the products that the buyer asked about are not in this answer. */
+  products_not_shown: number;
+};
+
+/** Finds the products of one area. Without an area, it finds the general products, and leaves out what is in the areas. */
+export async function findProducts(db: Pool, areaId?: string): Promise<FoundProducts> {
+  const areas = await findAreas(db);
+  if (areaId !== undefined && !areas.some((area) => area.area_id === areaId)) {
+    throw new BuyerError('The shop does not have this area.', 'Call find_products without input to see the area_id of every area.');
+  }
+  const found = await db.query<Product>(
+    `SELECT ${productColumns} FROM products WHERE is_for_sale AND area_id IS NOT DISTINCT FROM $1 ORDER BY lower(name)`,
+    [areaId ?? null],
+  );
+  const products = found.rows.slice(0, mostProductsInAnswer);
+  const countInAreas = areas.reduce((total, area) => total + area.product_count, 0);
+  const leftOutOnPurpose = areaId === undefined ? countInAreas : 0;
+  return { products, areas, products_not_shown: found.rows.length - products.length + leftOutOnPurpose };
 }
 
 /** Finds a product, also when it is no longer for sale: a cart or an order may still hold it. */
 export async function findProduct(db: Pool | PoolClient, productId: string): Promise<Product> {
   const products = await db.query<Product>(`SELECT ${productColumns} FROM products WHERE id = $1`, [productId]);
   if (!products.rows[0]) {
-    throw new BuyerError('The shop does not have this product.', 'Call find_products to see the product_id of every product.');
+    throw new BuyerError('The shop does not have this product.', 'Call find_products with an area_id to find the product_id of a product.');
   }
   return products.rows[0];
 }

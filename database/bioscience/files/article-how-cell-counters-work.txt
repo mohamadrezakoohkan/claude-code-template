@@ -1,0 +1,133 @@
+HOW CELL COUNTERS WORK
+
+An article for readers without prior knowledge
+
+
+A drop of blood holds millions of cells. A bottle in which cells grow holds
+millions too. Nobody can count them all, and yet a laboratory knows the number
+within a minute.
+
+This article explains how. The trick is old and simple: count a small part, and
+work out the rest.
+
+
+1. Why anybody counts cells
+
+Cells are living things, and their number changes all the time. Somebody who
+grows them has to know when a dish is full. Somebody who compares two dishes
+has to begin with the same number in both. Otherwise the difference may come
+from the start, and not from the experiment.
+
+Brewers count yeast for the same reason. Too little yeast makes a slow beer,
+and too much changes the taste.
+
+
+2. Counting by eye
+
+The oldest tool is the counting chamber: a thick glass slide with a grid of
+fine lines. A thin glass cover lies exactly 0.1 mm above the grid. So everybody
+knows how much liquid lies above each square.
+
+One large square is 1 mm wide and 1 mm long. With a height of 0.1 mm, it holds
+0.1 cubic millimetres. That is one ten-thousandth of a millilitre.
+
+Now count the cells above one square through a microscope. Suppose you find 50
+cells. Then there are 50 x 10000 in one millilitre, or half a million.
+
+It works, and it still is the method against which others are checked. But it
+takes minutes for each sample, and two people seldom find the same number.
+
+
+3. Counting with a camera
+
+Many small counters do the same with a camera. You put a drop on a thin plastic
+slide with a known height and push it in. The machine takes pictures, and a
+program looks for round shapes of the right size.
+
+Often a blue dye is mixed in first. A living cell keeps it out, while a dead
+cell lets it in and turns blue. So the program can count both kinds apart.
+
+The camera does not get tired. But it only sees what its program expects. A
+grain of dust with the size of a cell may be counted, and a cell with a strange
+shape may be missed.
+
+
+4. Counting with electricity
+
+The second kind of machine does not look at all. It sucks the cells through a
+hole that is little wider than a hair, or even narrower. The liquid around them
+is salty and conducts electricity. A current flows through the hole.
+
+A cell conducts badly. When it passes the hole, it blocks the current for a
+moment, and the machine notes a small jump. One jump is one cell.
+
+The size of the jump tells something as well: a large cell blocks more than a
+small one. So the machine counts and measures at the same time, thousands of
+cells in a few seconds.
+
+This is how many machines count blood cells. Red cells, white cells and
+platelets differ in size, so part of the sorting comes for free.
+
+
+5. Counting with light
+
+The third kind sends the cells one after the other through a laser beam. Each
+cell scatters the light. A large cell scatters it in another way than a small
+one, and a grainy cell in another way than a smooth one.
+
+When cells carry a glowing dye, the machine sees their colour too. Then it can
+tell apart cells that look the same under a microscope. This is called flow
+cytometry: measuring cells one by one with a laser. Such a machine is large and
+expensive, and it needs a trained person.
+
+
+6. Why a counter can be wrong
+
+Cells stick together. Three cells in a clump may count as one. So the sample is
+mixed gently before counting.
+
+Two cells pass at the same time. The machine sees one large cell. It helps to
+add liquid, so that the cells travel further apart.
+
+Dirt looks like cells. Dust, bubbles and broken cells all give a signal. A
+person can tell the machine to ignore everything below a certain size.
+
+Cells sink. After some minutes most of them lie at the bottom of the tube. A
+drop from the top then holds too few.
+
+Chance plays along. Take two drops from the same tube, and they never hold
+exactly the same number. Somebody who counts 100 cells may easily be off by 10.
+Somebody who counts 400 is off by about 20, which is a smaller part of the
+whole. So it pays to count more cells.
+
+
+7. A small sum
+
+This example uses made-up numbers. You mix equal parts of a sample and blue
+dye. So the sample is now half as dense as before.
+
+In four large squares you find 48, 52, 55 and 45 cells. Together that is 200,
+and the average is 50.
+
+50 x 10000 = 500 thousand cells per millilitre in the mixture.
+
+Twice that, because of the dye: 1 million cells per millilitre in the sample.
+
+If 20 of the 200 cells are blue, 10% are dead and 90% are alive.
+
+
+8. Which one is right?
+
+None of them is right by itself. The eye is slow and honest, the camera is
+handy, electricity is fast, and light sees the most. A careful laboratory
+counts the same sample in two ways now and then. When the numbers are close, it
+trusts both.
+
+That is the real lesson of cell counting. A machine gives a number, and a
+person has to ask whether it can be true.
+
+Next, scatter rice on squared paper, count four squares, estimate the whole,
+and then check it.
+
+
+THE END

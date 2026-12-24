@@ -52,7 +52,7 @@ test('a buyer hears before paying how long the parcel takes, and nothing to hear
   assert.deepEqual((await shop.call<OrderResult>('get_order', { purchase_code })).notices, order.notices);
   const ebookOrder = await placeOrder(shop, { [ebookId]: 1 });
   assert.deepEqual(ebookOrder.notices, order.notices.slice(0, -1), 'without a parcel, only the other notices');
-  assert.equal(ebookOrder.notices.length, 3);
+  assert.equal(ebookOrder.notices.length, 4);
 
   const paidOrder = await shop.call<OrderResult>('pay_order', paymentFor(order));
   assert.deepEqual(paidOrder.notices, []);

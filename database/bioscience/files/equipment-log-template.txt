@@ -1,0 +1,138 @@
+EQUIPMENT LOG
+
+A template for the use, the checks and the repairs of one device
+
+
+This log is the diary of one device. It shows who used it, whether it still
+measures or works as it should, and what was repaired. Make one copy for each
+device, and keep it next to the device.
+
+
+1. How to use it
+
+Open this file in any program that edits text, and save it under the name of
+the device.
+
+Fill in part 2 once. Copy the blocks in parts 3, 4 and 5 each time that you
+need one.
+
+Write on the same day. A log from memory is a story.
+
+
+2. The device
+
+What it is: ____
+
+Maker and model: ____
+
+Serial number: ____
+
+Place: ____
+
+First used on: ____
+
+Who looks after it: ____
+
+Who may use it: ____
+
+Where the manual is: ____
+
+How often to check it: ____
+
+Phone number for repairs: ____
+
+
+3. Use
+
+Date: ____
+
+Name: ____
+
+Used for: ____
+
+From and until: ____
+
+Cleaned afterwards (yes or no): ____
+
+Anything strange: ____
+
+
+4. Checks
+
+A check compares the device with a known value. For a balance, that is a weight
+of which you know the mass.
+
+Date: ____
+
+Name: ____
+
+Known value: ____
+
+What the device showed: ____
+
+Difference: ____
+
+Largest difference that you allow: ____
+
+Good or not good: ____
+
+Next check on: ____
+
+An example with made-up numbers. Known value: 100.0 g. The balance showed:
+100.1 g. Difference: 0.1 g. Largest difference allowed: 0.2 g. So the result is
+good.
+
+
+5. Repairs
+
+Date on which it broke: ____
+
+What happened: ____
+
+Results that may be wrong because of it: ____
+
+Who repaired it: ____
+
+What was done or replaced: ____
+
+Cost: ____
+
+Checked after the repair, with this result: ____
+
+Back in use on: ____
+
+
+6. When a check is not good
+
+Stop using the device, and put a note on it: "Do not use", with the date and
+your name.
+
+Repeat the check once. Dust, a weak battery or a table that is not level are
+common reasons.
+
+Look up the last good check. Every result since then may be wrong, so tell the
+people who used them.
+
+Use the device again only after a good check.
+
+
+7. Once a year
+
+Is the device still needed: ____
+
+Is the list of people who may use it still right: ____
+
+Can everybody find the manual: ____
+
+
+8. Tips
+
+Clean the device before a repair, and write down with what. The person who
+repairs it has to know what was in it.
+
+Hang a pen on the device. A log without a pen stays empty.
+
+Next, fill in part 2 for the device that you use most.
+
+
+THE END

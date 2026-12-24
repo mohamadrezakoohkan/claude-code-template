@@ -1,0 +1,144 @@
+MONTHLY LAB FIGURES
+
+A template with 10 figures to follow, and how to count them
+
+
+Ten figures on one page show whether a laboratory gets better or worse. You
+fill them in once a month and compare them with the month before. This is a
+text to fill in: nothing in it counts by itself.
+
+
+1. How to use it
+
+Save a copy of this file for each month.
+
+Let the same person count in the same way every time.
+
+Start with three figures when ten are too many. A figure that nobody uses is
+wasted work.
+
+Never use these figures to compare people. They would stop reporting what goes
+wrong.
+
+
+2. The month
+
+Month and year: ____
+
+Filled in by: ____
+
+
+3. The work
+
+Figure 1: samples received. Count every sample on the day on which it arrives.
+
+This month: ____
+
+Last month: ____
+
+Figure 2: samples finished. Count a sample when its result has been sent.
+
+This month: ____
+
+Last month: ____
+
+Figure 3: days until the result. Take ten finished samples, add up their days
+and divide by ten.
+
+This month: ____
+
+Last month: ____
+
+Figure 4: samples measured again. Divide the repeated samples by all finished
+samples, and multiply by 100 for the percentage.
+
+This month: ____
+
+Last month: ____
+
+
+4. The equipment
+
+Figure 5: hours of use of your most important device. Take them from its log.
+
+This month: ____
+
+Last month: ____
+
+Figure 6: hours in which this device was broken. Count working hours only.
+
+This month: ____
+
+Last month: ____
+
+
+5. The supplies
+
+Figure 7: products that ran out. Count each product once, also when it was only
+for a day.
+
+This month: ____
+
+Last month: ____
+
+Figure 8: money spent on supplies. Count orders in the month in which you
+placed them.
+
+This month: ____
+
+Last month: ____
+
+
+6. Safety and waste
+
+Figure 9: accidents and near misses. A near miss is something that almost went
+wrong. Many reports are a good sign: people dare to tell.
+
+This month: ____
+
+Last month: ____
+
+Figure 10: chemical waste, in kg. Take it from the form of the company that
+collects it.
+
+This month: ____
+
+Last month: ____
+
+
+7. What the figures say
+
+An example with made-up numbers. Received: 120. Finished: 90. Days until the
+result: 9, and last month 6. More samples come in than go out, so the queue
+grows. The figures do not say why, so ask the people who do the work.
+
+Received minus finished: ____
+
+The figure that changed most: ____
+
+Why, in the words of the people who do the work: ____
+
+
+8. One thing to do
+
+One change for next month: ____
+
+Who does it: ____
+
+The figure that should show it: ____
+
+Choose one change only. With three changes at once, you do not know which one
+worked.
+
+
+9. Traps
+
+One month is no trend. Wait for three months that go the same way.
+
+A small number jumps: from 1 to 2 is twice as much, and still only one more.
+
+Next, fill in figures 1, 2 and 9 for last month, so that you have something to
+compare.
+
+
+THE END

@@ -1,0 +1,176 @@
+LAB STOCK LIST
+
+A template to count and reorder, with five examples
+
+
+This list shows what is in your cupboards and what runs out soon. You fill in
+one block for each product. Five examples show how, and the empty block in part
+3 is yours to copy.
+
+
+1. How to use it
+
+Open this file in any program that edits text, and save it under a new name.
+
+Copy the empty block once for each product that you keep.
+
+Work out the lowest amount from two numbers: how much you use in a week, and
+how many weeks a delivery takes. Multiply them, and add one week of use in case
+the delivery is late.
+
+Count on a fixed day. Order every product that is at or below its lowest
+amount.
+
+Chemicals need more facts, such as their danger. Keep a separate list for them.
+
+
+2. Five examples
+
+All numbers here are made up.
+
+Example 1
+
+Product: nitrile gloves, size M
+
+Counted in: boxes of 100
+
+Place: cupboard 1, top shelf
+
+Used in a week: 2
+
+Weeks until delivery: 1
+
+Lowest amount: 4
+
+Amount now: 3
+
+To order: yes, 10 boxes
+
+Example 2
+
+Product: pipette tips, 1000 microlitres
+
+Counted in: racks of 96
+
+Place: cupboard 1, second shelf
+
+Used in a week: 3
+
+Weeks until delivery: 2
+
+Lowest amount: 9
+
+Amount now: 14
+
+To order: no
+
+Example 3
+
+Product: conical tubes, 50 ml
+
+Counted in: bags of 25
+
+Place: cupboard 2, drawer 1
+
+Used in a week: 1
+
+Weeks until delivery: 3
+
+Lowest amount: 4
+
+Amount now: 4
+
+To order: yes, 6 bags
+
+Example 4
+
+Product: white labels for tubes
+
+Counted in: rolls
+
+Place: desk, left drawer
+
+Used in a week: 1
+
+Weeks until delivery: 1
+
+Lowest amount: 2
+
+Amount now: 5
+
+To order: no
+
+Example 5
+
+Product: hand soap
+
+Counted in: bottles of 500 ml
+
+Place: below the sink
+
+Used in a week: 1
+
+Weeks until delivery: 2
+
+Lowest amount: 3
+
+Amount now: 2
+
+To order: yes, 6 bottles
+
+
+3. The empty block
+
+Product: ____
+
+Counted in: ____
+
+Place: ____
+
+Used in a week: ____
+
+Weeks until delivery: ____
+
+Lowest amount: ____
+
+Amount now: ____
+
+To order: ____
+
+Counted on: ____
+
+Counted by: ____
+
+
+4. Orders on their way
+
+Fill in one block for each order, so that nobody orders the same thing twice.
+
+Product: ____
+
+Amount: ____
+
+Ordered on: ____
+
+Ordered by: ____
+
+Expected on: ____
+
+Arrived on: ____
+
+Checked by: ____
+
+
+5. Tips
+
+Put the oldest pack in front, so that it is used first.
+
+Let one person count. Two people count two different things.
+
+Change the lowest amount when something ran out, or when a pack grew old on the
+shelf.
+
+Next, choose your ten most used products and fill in their blocks today.
+
+
+THE END

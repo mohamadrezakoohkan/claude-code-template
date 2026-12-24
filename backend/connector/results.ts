@@ -4,7 +4,7 @@ import * as z from 'zod';
 import { getPurchases } from '../accounts/accounts.ts';
 import type { BuyerError } from '../buyer-error.ts';
 import { type Cart, getCart, type Item } from '../cart/cart.ts';
-import { findProduct, findProductWithFacts, type Product } from '../catalog/products.ts';
+import { findProduct, findProducts, findProductWithFacts, type FoundProducts, type Product } from '../catalog/products.ts';
 import { listFiles } from '../delivery/digital-files.ts';
 import { type PaidItemStatus, statusOfPaidItem } from '../delivery/item-status.ts';
 import { getParcel, type Parcel } from '../delivery/parcels.ts';
@@ -16,7 +16,11 @@ import { findPurchaseCode } from '../payments/payments.ts';
 import { downloadLink } from './downloads.ts';
 
 /** What every buyer must know before filling a cart. People read these too, so they name no tools or fields. */
-export const noticesBeforeCart = ['Tax and delivery are included in the prices.', 'An order cannot be cancelled once it is paid.'];
+export const noticesBeforeCart = [
+  'Tax and delivery are included in the prices.',
+  'An order cannot be cancelled once it is paid.',
+  'The products are examples: no parcel or booking is real, only the files are.',
+];
 
 /** What every buyer must know as soon as there is a purchase code. */
 export const noticeAboutCode = 'Without an account, a lost purchase code cannot be recovered.';
@@ -98,15 +102,34 @@ const product = z.object({
   warning: z
     .string()
     .nullable()
-    .describe('What the buyer must know before buying it, such as a danger or a limit on use: tell the buyer. null when there is nothing'),
+    .describe('A danger or a limit on use. Tell the buyer before it goes in the cart. null when there is none'),
 });
 
-export const productsResult = z.object({ products: z.array(product), next_step: nextStep });
+const area = z.object({
+  area_id: z.string(),
+  category: z.string(),
+  name: z.string(),
+  description: z.string(),
+  type: productType,
+  product_count: wholeNumber,
+});
+
+export const productsResult = z.object({
+  products: z.array(product),
+  areas: z.array(area).describe('The areas of the category Bioscience. Give the area_id of one to see its products'),
+  products_not_shown: wholeNumber.describe(
+    'How many products this answer leaves out: of the whole shop, or with an area_id only of that area. Above 0, tell the buyer that there is more',
+  ),
+  next_step: nextStep,
+});
 
 export const productResult = product.extend({
   facts: z
     .array(z.object({ name: z.string(), value: z.string() }))
-    .describe('What else is known about it. When neither this nor the description answers a question, the shop does not know: do not guess'),
+    .describe(
+      'What else is known about it. Also needed is what the buyer must have already: tell the buyer. ' +
+        'When neither this nor the description answers a question, the shop does not know: do not guess',
+    ),
   how_to_receive: z.string().describe('How, when and where the buyer receives it, in words for the buyer'),
   notices: z.array(z.string()).describe('Tell the buyer these before filling the cart'),
   next_step: nextStep,
@@ -215,6 +238,24 @@ export const codeResult = z.object({
   purchase_code: z.string().describe('The code that opens this purchase now'),
   next_step: nextStep,
 });
+
+/** The products of one area, or without an area the general products. */
+export async function describeProducts(db: Pool, area_id?: string): Promise<z.infer<typeof productsResult>> {
+  const found = await findProducts(db, area_id);
+  return { ...found, next_step: nextStepOfProducts(found, area_id) };
+}
+
+function nextStepOfProducts({ products_not_shown }: FoundProducts, area_id?: string): string {
+  const howToBuy =
+    'To buy a product, call create_cart, then set_quantity with its product_id. ' +
+    'For a service, call find_times with its product_id to see when it is free, then create_cart and set_time. ' +
+    'But first call get_product: only there you see what else the buyer needs to use the product, and its other facts, such as its size.';
+  if (area_id !== undefined || products_not_shown === 0) return howToBuy;
+  return (
+    `This is not the whole shop: ${products_not_shown} more products are in the areas. ` +
+    `Call find_products with an area_id to see one area. ${howToBuy}`
+  );
+}
 
 /** One product in full, for a buyer who wants to know more before buying it. */
 export async function describeProduct(
@@ -442,9 +483,9 @@ function parcelNotice(secondsUntilReady: number): string {
 const nextActions: Record<PaidItemStatus, string> = {
   ready_to_download: 'Call get_file with this product_id to get the content, or open its url if downloads has one.',
   on_its_way:
-    'Wait as many seconds as the ready_in_seconds of the parcel says. Then tell the buyer that it is ready, and call collect_parcel once the buyer picks it up.',
+    'Wait as many seconds as the ready_in_seconds of the parcel says. Then tell the buyer that it is ready, and call collect_parcel once the buyer says to.',
   ready_for_pickup:
-    'Tell the buyer that the parcel is ready at the pickup point. Call collect_parcel once the buyer picks it up: the call stands for that.',
+    'Tell the buyer that the parcel is ready at the pickup point. Call collect_parcel once the buyer says to: the call stands for picking it up.',
   collected: 'Nothing: the buyer has it.',
   booked: 'Go to the service_place at the service_time and show your code: the purchase_code of this order.',
   finished: 'Nothing: the time of this service has passed.',

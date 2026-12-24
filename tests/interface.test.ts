@@ -141,7 +141,7 @@ test('the page uses exactly the colours of the design guidelines', () => {
   assert.deepEqual(coloursIn(guidelines).filter((colour) => !borders.includes(colour)), coloursIn(page));
 });
 
-test('every product for sale has a drawing of its own, and no other product has one', async (t) => {
+test('every general product has a drawing of its own, and no other product has one', async (t) => {
   const shop = await openTestShop(t);
   const { products } = await shop.call<{ products: { product_id: string }[] }>('find_products');
   const drawings = [...page.matchAll(/<symbol id="drawing-(?!of-)([^"]+)"/g)].map(([, productId]) => productId);
@@ -210,7 +210,7 @@ function productsOn(screen: { text: () => string }): string[] {
 test('a new buyer starts on the landing page, which names no product and no price, also when the shop does not answer', async (t) => {
   const shop = await openTestShop(t);
   const { products } = await shop.call<{ products: { name: string }[] }>('find_products');
-  assert.ok(products.every(({ name }) => productNames.includes(name)), 'this test knows every product');
+  assert.ok(products.every(({ name }) => productNames.includes(name)), 'this test knows every general product');
 
   const mcp = await useMcp(await openStandIn(t, shop));
   let letShopAnswer!: () => void;
@@ -226,7 +226,7 @@ test('a new buyer starts on the landing page, which names no product and no pric
     assert.ok(landing.includes(words), words);
   }
   assert.deepEqual(productsOn(screen), []);
-  assert.doesNotMatch(landing, /€|\d/);
+  assert.doesNotMatch(landing, /€|\d|Bioscience|laborator|Labware/);
   assert.equal(screen.has('to-products'), false, 'the doors lead to the products');
   assertForPeople(landing);
 
@@ -485,6 +485,7 @@ test('the terms on the landing page say the same as the notices of the shop', as
   const wordsOnPage = {
     'Tax and delivery are included in the prices.': 'Tax and delivery included',
     'An order cannot be cancelled once it is paid.': 'Orders cannot be cancelled',
+    'The products are examples: no parcel or booking is real, only the files are.': 'No parcel or booking is real',
     'Without an account, a lost purchase code cannot be recovered.': null, // there is no code yet: the page says it beside the code
   };
   assert.deepEqual(notices, Object.keys(wordsOnPage));
@@ -495,7 +496,7 @@ test('the terms on the landing page say the same as the notices of the shop', as
   assert.match(screen.part('code-panel').textContent, /Save this: it opens this purchase again\. Without an account it cannot be recovered\./);
 });
 
-test('each door shows only its type of product, and Everything and the top bar show all of them', async (t) => {
+test('each door shows only the general products of its type, and Everything and the top bar show all of them', async (t) => {
   const shop = await openTestShop(t);
   const screen = await openShopPage(t, shop);
   for (const [door, title, names] of [
@@ -812,7 +813,7 @@ test('a new version of the page keeps the buyer at the same door', async (t) => 
     const screen = await openPage(page, mcp!.callTool, {}, hot);
     assert.equal(screen.part('view-title').textContent, 'Services');
     await screen.press(`times-${classId}`);
-    assert.deepEqual({ ...snapshot() }, { ...purchase, view: 'products', productType: 'service', productId: null });
+    assert.deepEqual({ ...snapshot() }, { ...purchase, view: 'products', productType: 'service', areaId: null, productId: null });
   }
 });
 
@@ -1531,7 +1532,7 @@ test('the code stays when the shop no longer offers the service whose times are 
   await screen.press('time-2027-01-05T10:00:00+01:00');
   assert.match(screen.text(), /The shop is not connected/);
 
-  errors.find_times = toolError('The shop does not have this product.', 'Call find_products to see the product_id of every product.');
+  errors.find_times = toolError('The shop does not have this product.', 'Call find_products with an area_id to find the product_id of a product.');
   await screen.press('try-again');
   assert.match(screen.part('view-title').textContent, /Products/);
   assert.equal(screen.has('problem'), false);

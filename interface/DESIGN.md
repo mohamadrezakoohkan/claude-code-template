@@ -87,9 +87,9 @@ One family, the system sans-serif. Two weights: regular (400) and emphasized (60
 **Doors:** one outlined icon each, in indigo: a parcel, a file, a calendar and four squares. They stand for a type of
 product, never for one product.
 
-**Products:** each has one flat drawing of the thing itself, in indigo, white and at most one other colour, on a soft
-surface. It is plain: solid shapes and lines, without a pattern, a brand or words. A product without a drawing shows a
-plain one for its type.
+**Products:** each general product has one flat drawing of the thing itself, in indigo, white and at most one other
+colour, on a soft surface. It is plain: solid shapes and lines, without a pattern, a brand or words. A product without a
+drawing, such as every product in Bioscience, shows a plain one for its type.
 
 | Product | Its drawing |
 | --- | --- |
@@ -111,25 +111,27 @@ The whole drawing also has to be clear at 64 px, because the cart and the order 
 
 ## Words
 
-- **No theme:** the shop is called "Online Shop". Texts and pictures fit any shop, and never tell a story about it.
+- **No theme:** the shop is called "Online Shop". Texts and pictures fit any shop, and never tell a story about it. The
+  one exception, asked for by the owner, is the category Bioscience. It has no brand and no story either, and the landing
+  page never names it.
 - Write for a person who has never bought here: "Read the e-book", not "Call get_file".
 - A button says what happens: "Add to cart", "Pay €76.90", "Collect parcel". Never "OK" or "Submit".
 - A problem says what happened and what to do next. No blame, no codes, no apologies.
-- Prices, facts, times, places, warnings, how a product is received, notices and refusals come from the shop. Show them
-  as they are: the page never works them out. It only writes cents as euros, and counts down the seconds that the shop
-  gives.
+- Prices, facts, times, places, warnings, how a product is received, the areas with their number of products, notices and
+  refusals come from the shop. Show them as they are: the page never works them out. It only writes cents as euros, and
+  counts down the seconds that the shop gives.
   One exception: the terms on the landing page are written in the page, because it has to work before the shop answers.
   A test fails when the shop changes its notices, so that both change together.
-- **One price at a time.** When the cart has another price for a product than its card or its page, both show the price
-  of the cart.
+- **One price at a time.** When the cart has another price for a product than its card, its row or its page, these show
+  the price of the cart.
 - **A refusal of the shop is two texts.** The first says what happened, for people: show it as it is. The second says
   what to do, for AI agents, and names tools: never show it. For a person, the buttons are the next step.
 - **An item in an order works the same way.** Its status is shown in the words of the page, with a button or a sentence of
   the page as the next step. The `next_action` of the shop is for AI agents: never show it. For a status that the page
   does not know, it shows only the name of the status, such as "Waiting for print".
 - Something that is broken is not a refusal: it is not two texts. Then the page says so in its own words.
-- Use the same word for the same thing everywhere: product, cart, order, parcel, purchase code, payment ID,
-  eight words.
+- Use the same word for the same thing everywhere: product, category, area, cart, order, parcel, purchase code,
+  payment ID, eight words.
 
 ## Components
 
@@ -139,7 +141,7 @@ Every component uses only the foundations above. A new one is added here before 
 
 | Component | What it is for | Rules |
 | --- | --- | --- |
-| **Main button** | The one next step of a view or product | Filled. One per view; in the product list and the paid order, one per product or parcel |
+| **Main button** | The one next step of a view or product | Filled. One per view; on the product cards and in the paid order, one per product or parcel. A row of an area or a product has none |
 | **Secondary button** | Another useful step, such as Change or Copy | Outlined. Never next to a second main button |
 | **Quiet button** | A small step back, a closer look or a rare step, such as See details, Remove or Get a new code | Looks like a link, but keeps the full touch size |
 
@@ -152,7 +154,9 @@ States of all three: normal, focus, busy, unavailable. While busy, a button keep
   always counts. Holding Enter down is one press.
 - **The name of a button starts with its visible words.** When the page has more buttons with those words, a screen reader
   also hears what it is about: "Add to cart: Notebook".
-- **The focus never gets lost.** When the pressed button disappears, the focus goes to what appeared instead.
+- **The focus never gets lost.** When the pressed button disappears, the focus goes to what appeared instead. When a
+  buyer goes back to a product that has left its list, that is the next product, or the one before it at the end of the
+  list. So the buyer keeps their place.
 - **What was pressed stays in view.** When a press pushes its button down, or makes the cart bar appear over it, the page
   scrolls just far enough to show the button, or what appeared instead. It does so only when some of the button was on
   screen just before the answer: a buyer who scrolled away stays there. What went wrong comes first: when a press ends
@@ -176,11 +180,12 @@ States of all three: normal, focus, busy, unavailable. While busy, a button keep
 | **Terms bar** | The two terms that cost the buyer something in other shops | Above the top bar, on the landing page only: "Tax and delivery included · No account needed". Main action colours, caption size. One line; where it does not fit, it breaks between the two terms, and inside a term only when enlarged text makes that one too wide |
 | **Top bar** | Moving around | The name of the shop, which leads to the landing page, then Products and Cart. On the landing page only the name and Cart: its doors lead to the products. After payment only the name, which leads nowhere: the ways on stand below the order |
 | **Door** | A way in from the landing page | Picture on its own background, name, one line on how you receive it, and an arrow. The whole door is one link-like button. Beside the picture on a phone, below it from 720 px |
-| **Small door** | A way in that is not about products | A row with a small icon, name, one line and an arrow, between thin lines. Below the doors, three in a row from 1000 px |
-| **Terms footer** | The terms a buyer has to know before the cart | At the end of the landing page, on a soft surface: "Payment is simulated: no real money" and "Orders cannot be cancelled" |
-| **Cart bar** | The way on from the products and the product page | At the bottom of both, from the first product on: the total and a secondary button. Never covers what has the focus |
+| **Small door** | A way in that is not about products on the landing page, and the way to Bioscience and to each of its areas | A row with a small icon, name, one line and an arrow, between thin lines. Three in a row from 1000 px, and one that stands alone takes the whole width. An area has the icon of its type and, below its line, its number of products: "44 products" or "1 product" |
+| **Terms footer** | The terms a buyer has to know before the cart | At the end of the landing page, on a soft surface: "Payment is simulated: no real money", "Orders cannot be cancelled" and "No parcel or booking is real" |
+| **Cart bar** | The way on from the products, Bioscience, an area and the product page | At the bottom of each, from the first product on: the total and a secondary button. Never covers what has the focus, also when enlarged text makes it higher |
 | **Card** | Groups one subject | Surface, border and 24 px inside, or 16 px on a phone. Never a card inside a card |
 | **Product card** | One product to buy | Picture, name, price, type and stock, description, the quiet button "See details", then the action at the bottom. Cards in a row are equally high |
+| **Product row** | One product in an area | Name, price, and "Sold out" or "In your cart". The whole row opens the product page. No picture. No button to buy either, so nobody misses a warning |
 | **Fact list** | What a buyer compares | The names and values of the shop, in its order. No heading: the names are the labels. A value stands beside its name, or below it where enlarged text leaves no room for both, so no word is broken |
 | **Warning** | What to know before buying this product | Only when it has one. Attention colours: "Important:" and the text of the shop |
 | **Item row** | One product in the cart or the order | Small picture, name, type, quantity and price, then the details of its type, then its actions |
@@ -202,13 +207,15 @@ States of all three: normal, focus, busy, unavailable. While busy, a button keep
 
 ## Views
 
-One view at a time, always in this order. The product page can be skipped. A buyer who comes back lands on the view that
-fits the purchase, and a buyer without one on the landing page.
+One view at a time, always in this order. Bioscience, its areas and the product page can be skipped. A buyer who comes
+back lands on the view that fits the purchase, and a buyer without one on the landing page.
 
 | View | The one decision | Main button |
 | --- | --- | --- |
 | Landing | Where do I start? | None: the doors are equal |
 | Products | What do I want? | Add to cart, or Choose a time |
+| Bioscience | Which area do I need? | None: the areas are equal |
+| Area | Which product is it? | None: each row opens its product |
 | Product | Is this what I want, and what do I risk? | Add to cart, or Choose a time. Sold out: See the products |
 | Cart | Is this right, and where do I collect it? | Check out |
 | Payment | Do I agree with the total and the notices? | Pay, with the amount |
@@ -230,6 +237,8 @@ shop pillars in `CLAUDE.md`. From top to bottom:
    | Services | Book a time that suits you | The products of this type |
    | Everything | All products and services together | All products |
 
+   "Products" here are the cards of the general products, with the way to Bioscience above them.
+
 4. **Three small doors:**
 
    | Small door | Its line | Its icon |
@@ -243,12 +252,37 @@ shop pillars in `CLAUDE.md`. From top to bottom:
 The landing page needs no answer from the shop, so it is there at once. When the shop cannot be reached, the No
 connection card stands above it.
 
+### Bioscience
+
+The category for laboratories. Each view starts at its top with a quiet button that names where it leads, and going back
+returns the focus to the row that was pressed.
+
+1. **A row on Products,** above the cards: "Bioscience", with a line for the door the buyer came through. It only stands
+   there when the shop has products in Bioscience behind that door.
+
+   | Door | Its line |
+   | --- | --- |
+   | Everything | Products and files for a laboratory |
+   | Physical products | Physical products for a laboratory |
+   | Digital products | Text files for a laboratory |
+   | Services | Services for a laboratory |
+
+   The first line gets services too, as soon as Bioscience has them.
+2. **Bioscience:** "Back to products", or to the products of the door. The title, the line of the row that was pressed,
+   then a small door for each area behind that door, in the order of the shop. When there is only one area, this view is
+   skipped: the row leads straight to the area, and the area back to the products.
+3. **An area:** "Back to Bioscience". Its name as title, its line, then a product row for each of its products, in the
+   order of their names. When the shop has nothing in it any more, the text of the shop and "See the products" stand
+   there. While the name is not known, the title is "Bioscience". Like the products, an area is shown at once and then
+   read again. After a refusal or a lost answer, the page reads it again too.
+
 ### Product page
 
-One product in full. "See details" on its card opens it. From top to bottom:
+One product in full. "See details" on its card opens it, or its row in an area. From top to bottom:
 
 1. The quiet button "Back to products", or "Back to physical products", "Back to digital products" or "Back to
-   services". The focus returns to the "See details" that was pressed.
+   services", or back to the area by its name: "Back to Labware and teaching". The focus returns to the "See details" or
+   the row that was pressed.
 2. Picture, name as title, price, type and stock.
 3. Description and fact list.
 4. "How you receive it", with the text of the shop.
@@ -264,7 +298,7 @@ page reads the product again.
 ### Around the products
 
 - **Products of one type** have the name of their door as title, and a quiet button "See everything". "Products" in the
-  top bar always shows everything.
+  top bar always shows the general products of every type and the way to all of Bioscience.
 - **Track an order** is a view of its own: the field for the payment ID and the button Track. Below them, once found:
   when the order was paid, with the payment ID as one small line below it, then the parcel with its status, when it is
   ready and the pickup point, then each file and each service with its status. The status is what counts, so there are
@@ -338,13 +372,13 @@ page reads the product again.
 
 Choosing a time is a step of the Products, the Product or the Cart view: it returns to where the buyer was.
 
-The layout is one column. From 720 px ★, products stand two in a row, and from 1000 px three. The order summary then
-stands next to the cart or the order.
+The layout is one column. From 720 px ★, product cards stand two in a row, and the order summary stands next to the cart
+or the order. From 1000 px, product cards and rows stand three in a row.
 
 ## Before a change is done
 
 - [ ] Each view has one clear next step.
-- [ ] Nothing on the landing page names a product, a brand or a theme.
+- [ ] Nothing on the landing page names a product, a category, a brand or a theme.
 - [ ] It works at 320, 390, 720 and 1280 px, without scrolling sideways.
 - [ ] It reads well in light and in dark.
 - [ ] Everything works by keyboard, and the focus is always visible.

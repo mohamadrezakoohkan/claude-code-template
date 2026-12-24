@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import type { Pool } from 'pg';
+import { bioscienceAreas } from '../database/bioscience-products.ts';
 import { addSampleProducts } from '../database/sample-products.ts';
 import { openPage } from './page-without-browser.ts';
 import {
@@ -179,6 +180,24 @@ async function useSeventhVersion(db: Pool): Promise<void> {
     INSERT INTO cart_items (cart_id, product_id, quantity) SELECT id, 'e-book', 1 FROM carts;
   `);
   await db.query(saveAsBefore);
+}
+
+/** Leaves the database as the ninth version did: the data of the eighth, with facts and warnings, and without areas. */
+async function useNinthVersion(db: Pool): Promise<void> {
+  await useEighthVersion(db);
+  await db.query(await readFile(new URL('../database/009-facts-and-warnings.sql', import.meta.url), 'utf8'));
+  await db.query("INSERT INTO applied_sql_files (file_name) VALUES ('009-facts-and-warnings.sql')");
+  await addSampleProductsOfNinthVersion(db);
+}
+
+/** Does what the ninth version did for a product each time it started. */
+async function addSampleProductsOfNinthVersion(db: Pool): Promise<void> {
+  await db.query(`
+    INSERT INTO products (id, name, description, facts, warning, type, price_euro_cents, stock, is_for_sale)
+      VALUES ('mug', 'Mug', 'The mug of before.', '[{"name": "Contents", "value": "1 mug"}]', NULL, 'physical', 1200, 1, true)
+      ON CONFLICT (id) DO UPDATE SET
+        name = excluded.name, description = excluded.description, facts = excluded.facts, warning = excluded.warning;
+  `);
 }
 
 async function addParcels(db: Pool): Promise<void> {
@@ -446,13 +465,49 @@ test('a shop from before facts and warnings gets them, and keeps its prices, sto
   assert.equal(await stockOf(shop, notebookId), 15);
 });
 
-test('a product that an older version of the shop adds after the upgrade has a page without facts', async (t) => {
+test('a shop from before areas gets them with their products, and loses nothing', async (t) => {
+  // Every column that the ninth version had, of everything that it kept.
+  const readAll = async (db: Pool) => ({
+    products: (await db.query(`SELECT id, type, price_euro_cents, stock, is_for_sale FROM products WHERE id IN ('e-book', 'notebook', 'mug', 'class', 'consultation') ORDER BY id`)).rows,
+    files: (await db.query(`SELECT * FROM digital_files WHERE product_id = 'e-book'`)).rows,
+    places: (await db.query('SELECT * FROM services ORDER BY product_id')).rows,
+    carts: (await db.query('SELECT * FROM carts ORDER BY id')).rows,
+    cartItems: (await db.query('SELECT * FROM cart_items ORDER BY cart_id, product_id')).rows,
+    orders: (await db.query('SELECT * FROM orders ORDER BY id')).rows,
+    orderItems: (await db.query('SELECT * FROM order_items ORDER BY order_id, product_id')).rows,
+    payments: (await db.query('SELECT * FROM payments ORDER BY order_id')).rows,
+    bookedTimes: (await db.query('SELECT * FROM booked_times')).rows,
+  });
+  let before: Awaited<ReturnType<typeof readAll>> | undefined;
+  const shop = await openTestShop(t, {
+    prepareDatabase: async (db) => {
+      await useNinthVersion(db);
+      before = await readAll(db);
+    },
+  });
+  await addSampleProductsOfNinthVersion(shop.db); // an older version that still runs can start again at any time
+  assert.deepEqual(await readAll(shop.db), before);
+
+  type Found = { products: { product_id: string }[]; areas: { area_id: string }[] };
+  const { products, areas } = await shop.call<Found>('find_products');
+  assert.deepEqual(products.map(({ product_id }) => product_id), [classId, consultationId, ebookId, mugId, notebookId]);
+  assert.deepEqual(areas.map(({ area_id }) => area_id), bioscienceAreas.map(({ id }) => id));
+
+  // The cart from before takes a product of an area too.
+  await shop.call('set_quantity', { purchase_code: 'filled', product_id: 'glass-beaker', quantity: 1 });
+  const order = await shop.call<OrderResult>('checkout', { purchase_code: 'filled', pickup_point_id: 'old-market' });
+  assert.equal((await shop.call<OrderResult>('pay_order', paymentFor(order))).total_euro_cents, 490 + 2 * 700 + 690);
+});
+
+test('a product that an older version of the shop adds after the upgrade has a page without facts, and is in no area', async (t) => {
   const shop = await openTestShop(t);
   await shop.db.query(`
     INSERT INTO products (id, name, description, type, price_euro_cents, is_for_sale) VALUES ('map', 'Map', '', 'digital', 100, true)
   `);
   const { facts, warning } = await shop.call<{ facts: object[]; warning: string | null }>('get_product', { product_id: 'map' });
   assert.deepEqual([facts, warning], [[], null]);
+  const { products } = await shop.call<{ products: { product_id: string }[] }>('find_products');
+  assert.ok(products.some(({ product_id }) => product_id === 'map'), 'so it is shown like a general product');
 });
 
 test('a paid order from before keeps its names, prices and file, and the page shows a plain drawing of each type', async (t) => {

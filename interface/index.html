@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!--
   This page holds no shop rules. It shows what the shop answers, and calls the tools of the shop for everything
-  else. Prices, totals, stock, facts, warnings, times, refusals and notices all come from backend/connector/. One
+  else. Areas, prices, totals, stock, facts, warnings, times, refusals and notices all come from backend/connector/. One
   exception: the terms on the landing page are written here, because it has to work before the shop answers.
   How it looks and behaves is described in DESIGN.md, beside this file.
 -->
@@ -64,7 +64,8 @@
   :root[data-theme='dark'] { color-scheme: dark; }
 
   * { box-sizing: border-box; min-width: 0; }
-  html { scroll-padding-block: var(--space-16) 96px; } /* the cart bar never covers what has the focus */
+  /* The cart bar never covers what has the focus. Enlarged text can make it higher than usual: render() says how high. */
+  html { scroll-padding-block: var(--space-16) max(96px, var(--cart-bar-height, 0px) + var(--space-16)); }
   body { display: flex; flex-direction: column; min-height: 100vh; margin: 0; background: var(--page); color: var(--text); font: var(--body); }
   h1, h2, h3, p, ul, ol, dl, dd, fieldset, legend { margin: 0; padding: 0; }
   ul { list-style: none; }
@@ -184,7 +185,7 @@
   .doors { display: grid; gap: var(--space-16); }
   .doors > li, .small-doors > li { display: grid; max-width: none; }
   .door, .small-door { display: grid; align-items: center; text-align: left; }
-  .door::after, .small-door::after { display: none; } /* a door is never busy */
+  .door::after, .small-door::after { display: none; } /* only a product row is ever busy, and it says so in the line of its price */
   .door { grid-template-columns: 104px 1fr auto; padding: 0; overflow: hidden; border-color: var(--border); border-radius: var(--card-corner); }
   .door-picture { display: grid; place-items: center; align-self: stretch; }
   .door-icon { width: 60px; height: 60px; fill: none; stroke: var(--indigo); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
@@ -202,6 +203,12 @@
   .small-door .door-text { gap: 0; }
   .small-door .door-name { font: var(--emphasized); }
   .small-door .door-line { font: var(--caption); }
+  .small-doors > li:only-child { grid-column: 1 / -1; }
+  .small-doors .message { margin-bottom: var(--space-8); }
+  .product-row { grid-template-columns: 1fr auto; }
+  .product-row .door-text { gap: var(--space-4); }
+  .product-row .door-name { text-wrap: balance; }
+  .price-and-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-16); min-height: 28px; font: var(--body); font-variant-numeric: tabular-nums; }
   #terms-bar { padding: var(--space-8) var(--space-16); background: var(--main-action); color: var(--main-action-text); text-align: center; }
   #terms-bar p { max-width: none; font: var(--caption); }
   #terms-bar span { display: inline-block; } /* where the two do not fit in one line, the second one starts a new line */
@@ -373,16 +380,21 @@ const server = 'host:online-shop';
 
 /** Everything the page knows. Only the shop decides what is in products, times and the purchase. */
 const state = {
-  view: 'waiting', // or landing, products, product, track, purchases, words, agent, times, cart, payment, receive
+  view: 'waiting', // or landing, products, bioscience, area, product, track, purchases, words, agent, times, cart, payment, receive
   purchase: emptyPurchase(),
   account: null, // the account of this browser, as this tab last saw it. "The account" below says what is in it
   list: null, // the purchases in the account, until the shop has given them
   listRead: null, // the newest question for that list, while it waits
   listProblem: null, // why the list is not there
-  products: null, // until the shop has given them
+  products: null, // the general ones, until the shop has given them
+  areas: null, // of the category Bioscience. They come together with the products above
   productReads: 0, // how often the page has asked for the products
   productsFromRead: 0, // which of those reads gave the products above
   productType: 'everything', // or physical, digital, service: the door whose products are shown
+  areaId: null, // the area that is open, or that the open product was opened from. null behind a product card
+  areaProducts: null, // what is in that area, until the shop has given it, and when the shop refuses it
+  areaRefusal: null, // why the shop refuses it
+  areaRead: null, // the newest question for that area
   productId: null, // of the product whose page is open, or was open last
   product: null, // that product in full, until the shop has given it, and when the shop refuses it
   productRefusal: null, // why the shop refuses it
@@ -452,7 +464,8 @@ function closeForGood(error) {
   // An answer that came in just before this may still be on its way to the screen. The timer lets it finish first.
   setTimeout(() => {
     Object.assign(state, { view: 'waiting', purchase: emptyPurchase(), times: null, tracked: null, typed: {}, busyButton: null, focusNext: [] });
-    Object.assign(state, { productId: null, product: null, productRefusal: null, account: null, list: null, listRead: null, listProblem: null });
+    Object.assign(state, { areaId: null, areaProducts: null, areaRefusal: null, productId: null, product: null, productRefusal: null });
+    Object.assign(state, { account: null, list: null, listRead: null, listProblem: null });
     forgetPerson();
     showProblem(error);
     render();
@@ -564,10 +577,9 @@ async function run(buttonId, work, place = buttonId) {
     state.message = null;
   }
   if (note) say(note.place, note.text, 'attention');
-  // The shop answers, also when it refuses. So an older question that fails later says nothing new.
-  if (!failure || refusalIn(failure) !== undefined) state.workByItself = null;
+  // The shop answers, also when it refuses. So it can be reached, and an older question that fails later says nothing new.
+  if (!failure || refusalIn(failure) !== undefined) Object.assign(state, { problem: null, workByItself: null });
   if (failure) await showFailure(failure, failure.place ?? place);
-  else state.problem = null; // the shop answers, so it can be reached
   state.busyButton = null;
   noticeAccount(); // another tab may have signed in or out while this button was busy
   const endsAtCard = state.problem !== null && state.message === null;
@@ -579,8 +591,8 @@ async function run(buttonId, work, place = buttonId) {
 }
 
 /**
- * Does work that no button waits for, so the buyer goes on meanwhile. That it fails is only shown when products, the
- * product that is open or the list of the account are missing, and when nothing newer tells how the shop is: later work
+ * Does work that no button waits for, so the buyer goes on meanwhile. That it fails is only shown when products, the area
+ * or product that is open or the list of the account are missing, and when nothing newer tells how the shop is: later work
  * without a button, or a button that got an answer.
  */
 async function runByItself(work) {
@@ -595,13 +607,18 @@ async function runByItself(work) {
     if (error instanceof Error) console.error(error); // a mistake in this page
     const isListMissing = state.view === 'purchases' && isSignedIn() && state.list === null;
     const isNewest = state.workByItself === work;
-    if (state.view === 'waiting' || (isNewest && (state.products === null || isProductMissing() || isListMissing))) showProblem(error, true);
+    if (state.view === 'waiting' || (isNewest && (state.products === null || isAreaMissing() || isProductMissing() || isListMissing))) showProblem(error, true);
     // The next click shows what is wrong. The rest of the error stays out of the console, because it may hold the words.
     else console.warn('What is on screen may be out of date:', error.code, error.message);
   }
   clearTimeout(slowTimer);
   state.slowWork.delete(work);
+  // What had the focus may be gone now, such as a product from its list. The page then scrolls to what has it instead,
+  // unless the buyer had scrolled away.
+  const { id } = document.activeElement;
+  const wasOnScreen = isOnScreen(id);
   render();
+  if (wasOnScreen && document.activeElement.id !== id) scrollDownTo(document.activeElement);
 }
 
 async function showFailure(error, place) {
@@ -609,7 +626,8 @@ async function showFailure(error, place) {
   const explanation = explain(error);
   if (explanation.closesShop) return showProblem(error);
   say(place, explanation.text, 'problem');
-  if (!error.isChange) return;
+  const isAboutProduct = refusalIn(error) !== undefined && (isAreaOpen() || isProductOpen());
+  if (!error.isChange && !isAboutProduct) return;
 
   // The page showed something else than what the shop has, or the answer got lost. So look again.
   let note;
@@ -635,8 +653,46 @@ function showProblem(error, cameByItself = false) {
 async function readProducts() {
   state.productReads += 1;
   const thisRead = state.productReads;
-  const { products } = await read('find_products');
-  if (thisRead > state.productsFromRead) Object.assign(state, { products, productsFromRead: thisRead });
+  const { products, areas } = await read('find_products');
+  if (thisRead <= state.productsFromRead) return;
+  keepPlaceIn(state.products);
+  Object.assign(state, { products, areas, productsFromRead: thisRead });
+}
+
+/** Reads the products of one area as they are now. Only the answer to the newest question counts. */
+async function readArea(areaId) {
+  const thisRead = {};
+  state.areaRead = thisRead;
+  let areaProducts = null;
+  let areaRefusal = null;
+  try {
+    ({ products: areaProducts } = await read('find_products', { area_id: areaId }));
+  } catch (error) {
+    if (refusalIn(error) === undefined) throw error;
+    areaRefusal = refusalIn(error);
+  }
+  if (state.areaRead !== thisRead) return;
+  keepPlaceIn(state.areaProducts);
+  Object.assign(state, { areaProducts, areaRefusal });
+}
+
+/**
+ * The product that a buyer went back to may be gone from the list once the list is read again. The focus then goes to the
+ * next one that is still there, or else to the one before it, so that the buyer keeps their place.
+ */
+function keepPlaceIn(products) {
+  const rows = (products ?? []).map(({ product_id }) => `details-${product_id}`);
+  const place = rows.indexOf(document.activeElement.id);
+  if (place !== -1) state.focusNext = [...rows.slice(place), ...rows.slice(0, place).reverse()];
+}
+
+function isAreaOpen() {
+  return state.view === 'area';
+}
+
+/** Whether an area is on screen without anything of the shop to show. */
+function isAreaMissing() {
+  return isAreaOpen() && state.areaProducts === null && state.areaRefusal === null;
 }
 
 /** Reads one product in full, as it is now. Only the answer to the newest question counts. */
@@ -665,7 +721,7 @@ function isProductMissing() {
 }
 
 /**
- * Reads the products, the purchase and any product or times on screen again. When the purchase does not fit in this
+ * Reads the products, the purchase and any area, product or times on screen again. When the purchase does not fit in this
  * view any more, it shows the view where it does.
  */
 async function readAgain() {
@@ -676,10 +732,11 @@ async function readAgain() {
       state.times = await read('find_times', { product_id: state.times.product_id });
     } catch (error) {
       if (refusalIn(error) === undefined) throw error;
-      state.view = 'products'; // the shop does not offer this service any more
+      Object.assign(state, { view: 'products', areaId: null }); // the shop does not offer this service any more
     }
   }
   await readProducts();
+  if (isAreaOpen()) await readArea(state.areaId);
   if (isProductOpen()) await readProduct(state.productId);
   if (code) takePurchase(purchase, await readPurchase(code));
   state.problem = null; // the shop answers, so it can be reached
@@ -738,8 +795,9 @@ function fits(view) {
   if (order?.status === 'paid') return view === 'receive';
   if (view === 'payment') return order !== null && !order.cart_has_changed;
   if (view === 'times') return state.times !== null;
+  if (view === 'area') return state.areaId !== null;
   if (view === 'product') return state.productId !== null;
-  return ['landing', 'products', 'track', 'purchases', 'agent', 'cart'].includes(view);
+  return ['landing', 'products', 'bioscience', 'track', 'purchases', 'agent', 'cart'].includes(view);
 }
 
 /** Where a buyer who comes back continues. Without a purchase in progress, that is the landing page. */
@@ -1443,9 +1501,9 @@ function announceParcel() {
 // ---------------------------------------------------------------- Opening the page
 
 async function start(saved) {
-  const { code, view = null, productType = 'everything', productId = null } = { ...recallCodes(), ...saved };
+  const { code, view = null, productType = 'everything', areaId = null, productId = null } = { ...recallCodes(), ...saved };
   Object.assign(state.purchase, { code, isStarted: code !== null });
-  Object.assign(state, { productType, productId, account: recall('account') });
+  Object.assign(state, { productType, areaId, productId, account: recall('account') });
   // Only a purchase has to be read first. Without one, the buyer starts at once, while the products are on their way.
   if (code === null) state.view = fits(view) ? view : 'landing';
   if (fits('words')) state.view = 'words'; // until the buyer has chosen what to do with them
@@ -1454,6 +1512,7 @@ async function start(saved) {
     const note = await openShop();
     if (note) say(note.place, note.text, 'attention');
     else if (code !== null && fits(view) && state.view !== 'words') state.view = view;
+    if (isAreaMissing()) await readArea(state.areaId); // a buyer who went on meanwhile may be in another one now
     if (isProductMissing()) await readProduct(productId);
     noticeAccount(); // which reads the list, when it is on screen
   });
@@ -1462,8 +1521,8 @@ async function start(saved) {
 /** Whether the buyer looks at grey shapes, because the shop has not answered yet. */
 function isLoading() {
   if (state.problem !== null) return false;
-  if (state.view === 'products') return state.products === null;
-  if (isProductMissing()) return true;
+  if (state.view === 'products' || state.view === 'bioscience') return state.products === null;
+  if (isAreaMissing() || isProductMissing()) return true;
   if (state.view === 'purchases') return state.list === null && state.listRead !== null;
   return state.view === 'waiting';
 }
@@ -1497,11 +1556,43 @@ function goTo(view, openedBy = null) {
 
 /** Shows the products behind a door at once, and then again as they are now. */
 async function goToProducts(productType = 'everything', openedBy = null) {
-  state.productType = productType;
+  Object.assign(state, { productType, areaId: null });
   goTo('products', openedBy);
   await runByItself(async () => {
     await readProducts();
     state.problem = null; // the shop answers, so it can be reached
+  });
+}
+
+/** The areas behind the door that the buyer came through: of one type, or all of them. A shop from before areas has none. */
+function areasBehindDoor() {
+  const { areas, productType } = state;
+  return (areas ?? []).filter(({ type }) => productType === 'everything' || type === productType);
+}
+
+/** Leads to the areas, or straight to the area when there is only one. */
+function goToBioscience() {
+  const areas = areasBehindDoor();
+  return areas.length === 1 ? goToArea(areas[0].area_id) : goToAreas();
+}
+
+/** Shows the areas at once, and then again as they are now. */
+async function goToAreas(openedBy = null) {
+  goTo('bioscience', openedBy);
+  await runByItself(async () => {
+    await readProducts();
+    state.problem = null; // the shop answers, so it can be reached
+  });
+}
+
+/** Shows an area at once, and then its products as they are now. */
+async function goToArea(areaId, openedBy = null) {
+  if (state.areaId !== areaId) Object.assign(state, { areaId, areaProducts: null, areaRefusal: null });
+  goTo('area', openedBy);
+  await runByItself(async () => {
+    await readArea(areaId);
+    state.problem = null; // the shop answers, so it can be reached
+    if (isAreaOpen() && state.areaRefusal) announce(state.areaRefusal);
   });
 }
 
@@ -1530,6 +1621,14 @@ const doors = {
   digital: { name: 'Digital products', line: 'Receive them right after paying' },
   service: { name: 'Services', line: 'Book a time that suits you' },
   everything: { name: 'Everything', line: 'All products and services together' },
+};
+
+/** What the category Bioscience holds, behind each door. */
+const bioscienceLines = {
+  physical: 'Physical products for a laboratory',
+  digital: 'Text files for a laboratory',
+  service: 'Services for a laboratory',
+  everything: 'Products and files for a laboratory',
 };
 
 const statuses = {
@@ -1644,17 +1743,37 @@ function button(id, text, onpress, { look, busyText = text, about, ...attributes
   );
 }
 
-/** A way in from the landing page. The whole door is one button. */
-function door(id, look, { name, line }, picture, onpress) {
+/** A way in that is one wide button: a picture, if it has one, then a name with more lines below it, and an arrow. */
+function wideButton(id, look, onpress, picture, name, ...lines) {
+  return element(
+    'button',
+    {
+      type: 'button',
+      id,
+      class: look,
+      onclick: () => press(onpress),
+      'aria-disabled': state.busyButton ? 'true' : null,
+      'aria-busy': state.busyButton === id ? 'true' : null,
+    },
+    picture,
+    element('span', { class: 'door-text' }, element('span', { class: 'door-name' }, name), lines),
+    icon('onward'),
+  );
+}
+
+/** A way in from the landing page, to Bioscience or to one of its areas. An area also says how many products it has. */
+function door(id, look, { name, line, count }, picture, onpress) {
   return element(
     'li',
     null,
-    element(
-      'button',
-      { type: 'button', id: `door-${id}`, class: look, onclick: () => press(onpress), 'aria-disabled': state.busyButton ? 'true' : null },
+    wideButton(
+      `door-${id}`,
+      look,
+      onpress,
       picture,
-      element('span', { class: 'door-text' }, element('span', { class: 'door-name' }, name), element('span', { class: 'door-line' }, line)),
-      icon('onward'),
+      name,
+      element('span', { class: 'door-line' }, line),
+      count !== undefined && element('span', { class: 'door-line figures' }, count === 1 ? '1 product' : `${count} products`),
     ),
   );
 }
@@ -1882,6 +2001,7 @@ function productsView() {
   const { products, productType } = state;
   const showsEverything = productType === 'everything';
   const shownProducts = products?.filter(({ type }) => showsEverything || type === productType);
+  const hasBioscience = areasBehindDoor().length > 0;
   return element(
     'div',
     { id: 'view-products', class: 'apart' },
@@ -1893,9 +2013,85 @@ function productsView() {
       !showsEverything && button('see-everything', 'See everything', goToProducts, { look: 'quiet-button' }),
     ),
     isLoading() && greyShapes(),
-    shownProducts?.length === 0 && element('p', null, 'There is nothing here at the moment.'),
+    hasBioscience &&
+      element('ul', { class: 'small-doors' }, door('bioscience', 'small-door', { name: 'Bioscience', line: bioscienceLines[productType] }, doorIcon(productType), goToBioscience)),
+    shownProducts?.length === 0 && !hasBioscience && nothingHere(),
     shownProducts?.length > 0 && element('ul', { class: 'products', id: 'products' }, shownProducts.map(productCard)),
   );
+}
+
+function nothingHere() {
+  return element('p', null, 'There is nothing here at the moment.');
+}
+
+/** The areas of Bioscience behind the door that the buyer came through. */
+function bioscienceView() {
+  const areas = areasBehindDoor();
+  const areaDoor = ({ area_id, name, description, type, product_count }) =>
+    door(`area-${area_id}`, 'small-door', { name, line: description, count: product_count }, doorIcon(type), () => goToArea(area_id));
+  return element(
+    'div',
+    { id: 'view-bioscience', class: 'apart' },
+    element('div', null, backToProductsButton('door-bioscience')),
+    element('div', { class: 'together' }, viewTitle('Bioscience'), element('p', { class: 'quiet' }, `${bioscienceLines[state.productType]}.`)),
+    isLoading() && [slowMessage(), greyRows()],
+    areas.length > 0 ? element('ul', { class: 'small-doors', id: 'areas' }, areas.map(areaDoor)) : state.areas && nothingHere(),
+  );
+}
+
+/** The name of the area that is open. Until the shop has answered, and when it has no such area any more, that of the category. */
+function areaName() {
+  return openArea()?.name ?? 'Bioscience';
+}
+
+function openArea() {
+  return state.areas?.find(({ area_id }) => area_id === state.areaId);
+}
+
+function areaView() {
+  const { areaId, areaProducts, areaRefusal } = state;
+  const area = openArea();
+  return element(
+    'div',
+    { id: 'view-area', class: 'apart' },
+    element(
+      'div',
+      null,
+      areasBehindDoor().length > 1
+        ? button('back-to-bioscience', 'Back to Bioscience', () => goToAreas(`door-area-${areaId}`), { look: 'quiet-button' })
+        : backToProductsButton('door-bioscience'),
+    ),
+    element('div', { class: 'together' }, viewTitle(areaName()), area && element('p', { class: 'quiet' }, `${area.description}.`)),
+    isLoading() && [slowMessage(), greyRows()],
+    areaRefusal && element('div', { class: 'together' }, element('p', null, areaRefusal), seeProductsButton()),
+    areaProducts && element('ul', { class: 'small-doors', id: 'area-products' }, areaProducts.map(productRow)),
+  );
+}
+
+/** One product in an area. It has no button to buy: the whole row opens the page of the product, which shows any warning. */
+function productRow({ product_id, name, price_euro_cents, stock }) {
+  const id = `details-${product_id}`;
+  const status = itemInCart(product_id) ? statusLabel('In your cart', 'done') : stock === 0 && statusLabel('Sold out', 'plain');
+  return element(
+    'li',
+    { id: `product-${product_id}` },
+    wideButton(
+      id,
+      'small-door product-row',
+      () => run(id, () => showProduct(product_id)),
+      null,
+      name,
+      element('span', { class: 'price-and-status' }, state.busyButton === id ? 'Opening…' : [element('span', null, euros(price_euro_cents)), status]),
+    ),
+    messageAt(id),
+  );
+}
+
+/** Leads to the products behind the door that the buyer came through, and to what was pressed there. */
+function backToProductsButton(openedBy) {
+  const { productType } = state;
+  const listName = productType === 'everything' ? 'Products' : doors[productType].name;
+  return button('back-to-products', `Back to ${listName.toLowerCase()}`, () => goToProducts(productType, openedBy), { look: 'quiet-button' });
 }
 
 function productCard(product) {
@@ -1938,12 +2134,16 @@ function actionsWithMessages(product, wayOnWhenSoldOut = null) {
 
 /** The page of one product. Until the shop has answered, grey shapes stand there. */
 function productView() {
-  const { product, productId, productRefusal, productType } = state;
-  const listName = productType === 'everything' ? 'Products' : doors[productType].name;
+  const { product, productId, productRefusal, areaId } = state;
+  const openedBy = `details-${productId}`;
   return element(
     'div',
     { id: 'view-product', class: 'apart' },
-    element('div', null, button('back-to-products', `Back to ${listName.toLowerCase()}`, () => goToProducts(productType, `details-${productId}`), { look: 'quiet-button' })),
+    element(
+      'div',
+      null,
+      areaId ? button('back-to-area', `Back to ${areaName()}`, () => goToArea(areaId, openedBy), { look: 'quiet-button' }) : backToProductsButton(openedBy),
+    ),
     product ? productInFull(product) : viewTitle('Product'),
     isLoading() && [slowMessage(), element('div', { class: 'narrow', 'aria-hidden': 'true' }, greyCard())],
     productRefusal && refusedProduct(productRefusal),
@@ -2580,6 +2780,8 @@ const views = {
   waiting: waitingView,
   landing: landingView,
   products: productsView,
+  bioscience: bioscienceView,
+  area: areaView,
   product: productView,
   track: trackView,
   purchases: purchasesView,
@@ -2610,6 +2812,7 @@ function render() {
     document.getElementById(id).hidden = content === null;
     updateChildren(document.getElementById(id), element('div', null, content));
   }
+  keepRoomForCartBar();
   moveFocus(focused);
   const hasNewMessage = state.message !== null && state.message !== shown.message;
   if (hasNewMessage) document.getElementById('message').scrollIntoView({ block: 'nearest' });
@@ -2623,10 +2826,10 @@ function render() {
   if (hasNewMessage || document.body.textContent !== wordsBefore) lastChangedAt = Date.now();
 }
 
-/** A product in the cart costs the same on its card and on its page. This stays so when it leaves the cart again. */
+/** A product in the cart costs the same on its card, in its row and on its page. This stays so when it leaves the cart again. */
 function takePricesOfCart() {
   for (const { product_id, price_euro_cents } of state.purchase.cart?.items ?? []) {
-    for (const product of [state.product, ...(state.products ?? [])]) {
+    for (const product of [state.product, ...(state.products ?? []), ...(state.areaProducts ?? [])]) {
       if (product?.product_id === product_id) product.price_euro_cents = price_euro_cents;
     }
   }
@@ -2663,6 +2866,12 @@ function firstPart(ids) {
 function keepInView(ids) {
   const part = firstPart(ids);
   if (part && !document.getElementById('cart-bar').hidden) scrollDownTo(part);
+}
+
+/** Tells the styles how high the cart bar is now. What the browser scrolls to then never ends up under it. */
+function keepRoomForCartBar() {
+  const { top, bottom } = document.getElementById('cart-bar').getBoundingClientRect(); // both are 0 when it is hidden
+  document.documentElement.style.setProperty('--cart-bar-height', `${bottom - top}px`);
 }
 
 /** Scrolls just far enough to show this part, when it ends below what the buyer can see. */
@@ -2738,7 +2947,7 @@ function termsBar() {
 
 function termsFooter() {
   if (state.view !== 'landing') return null;
-  return element('div', { class: 'width' }, element('p', { class: 'caption' }, 'Payment is simulated: no real money'), element('p', { class: 'caption' }, 'Orders cannot be cancelled'));
+  return element('div', { class: 'width' }, element('p', { class: 'caption' }, 'Payment is simulated: no real money'), element('p', { class: 'caption' }, 'Orders cannot be cancelled'), element('p', { class: 'caption' }, 'No parcel or booking is real'));
 }
 
 /** Whether the buyer can go to another view now: not before the purchase is read, and not after the payment. */
@@ -2781,7 +2990,7 @@ function codePanel() {
 
 function cartBar() {
   const { cart } = state.purchase;
-  if (!['products', 'product'].includes(state.view) || !(cart?.items.length > 0)) return null;
+  if (!['products', 'bioscience', 'area', 'product'].includes(state.view) || !(cart?.items.length > 0)) return null;
   return element(
     'div',
     { class: 'width' },
@@ -2814,6 +3023,7 @@ window.claude?.hot?.snapshot(() => ({
   code: codeToKeep(),
   view: state.view === 'times' ? state.viewBeforeTimes : state.view, // the times are not kept
   productType: state.productType,
+  areaId: state.areaId,
   productId: state.productId,
 }));
 if (window.claude?.hot?.ready) window.claude.hot.ready((saved) => start(saved ?? {}));

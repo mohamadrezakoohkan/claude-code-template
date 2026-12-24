@@ -1,0 +1,135 @@
+CERTIFICATE OF ANALYSIS
+
+An empty form for the test results of one batch
+
+
+A certificate of analysis says how one batch of a product was tested, and with
+what result. A batch is everything that was made in one go.
+
+This form is empty. It proves nothing until you fill in results that you
+measured yourself, and sign it with your own name. To write down an invented
+result is fraud.
+
+
+1. How to use it
+
+Save a copy of this file for each batch.
+
+Fill in part 4 before you test. First you decide which result is good enough,
+then you measure.
+
+Never leave a line empty: write "not tested" where that is true.
+
+
+2. The product
+
+Name of the product: ____
+
+Batch number: ____
+
+Made on: ____
+
+Use before: ____
+
+Keep at: ____
+
+Made by: ____
+
+
+3. The sample
+
+Taken on: ____
+
+Taken by: ____
+
+Amount taken: ____
+
+How it was chosen, for example from the top, the middle and the bottom: ____
+
+
+4. The tests
+
+Copy this block for each test.
+
+What was tested: ____
+
+Method: ____
+
+Instrument, and the date of its last check: ____
+
+Good when the result is: ____
+
+Result, with its unit: ____
+
+Number of times measured: ____
+
+Good or not good: ____
+
+Tested on: ____
+
+Tested by: ____
+
+
+5. An example of one test
+
+The numbers are made up.
+
+What was tested: water in the powder
+
+Method: weighed, dried at 105 °C for 3 hours, and weighed again
+
+Instrument: balance, checked on 4 May
+
+Good when the result is: at most 1.0%
+
+Result: 0.6%
+
+Number of times measured: 3
+
+Good or not good: good
+
+
+6. The decision
+
+All tests are good (yes or no): ____
+
+Tests that are not good, and what happens with the batch: ____
+
+Tests that were not done, and why: ____
+
+Decided on: ____
+
+Name: ____
+
+Signature: ____
+
+Let somebody decide who did not do the tests. A second pair of eyes finds
+mistakes.
+
+
+7. When you change something
+
+Never delete an old result. Cross it out so that it can still be read, and
+write the new one next to it.
+
+What was changed: ____
+
+Why: ____
+
+Date and name: ____
+
+
+8. Good to know
+
+This certificate is about one batch only. The next batch needs its own.
+
+It is about the tests that are named, and about nothing else.
+
+Keep it together with the notes of the measurements, for as long as your rules
+ask.
+
+Next, fill in part 4 for your product, and ask somebody else whether each limit
+makes sense.
+
+
+THE END

@@ -1,0 +1,123 @@
+CHEMICAL LIST
+
+A template to know what you have, where it is and what its danger is
+
+
+This list has one block for each bottle or pack of a chemical. In an emergency,
+it tells you and the fire service what is in the room. On a normal day, it
+saves you from buying a second bottle.
+
+Before you start: leave closed what you do not know. A bottle without a label,
+or one with crystals around its cap, stays where it is until an expert has
+looked at it.
+
+
+1. How to use it
+
+Open this file in any program that edits text, and save it under a new name.
+
+Copy the empty block in part 3 for each bottle, also when you have two of the
+same.
+
+Copy the danger from the label, word for word. The safety data sheet of the
+chemical says the same in its section 2.
+
+Keep a printed copy outside the room. In a fire you cannot go in to read it.
+
+
+2. An example
+
+The facts of this bottle are made up. The danger is that of real ethanol.
+
+Name: ethanol, 70%
+
+Number of the bottle: 12
+
+Amount when full: 500 ml
+
+Amount now: about 300 ml
+
+Place: fire-resistant cupboard, middle shelf
+
+Word on the label: Danger
+
+Danger: highly flammable liquid and vapour, causes serious eye irritation
+
+Keep apart from: flames, heat, and chemicals that feed a fire
+
+Opened on: 10 February
+
+Use before: February of next year
+
+Safety data sheet: blue folder, page 12
+
+Waste goes to: container for flammable liquids
+
+
+3. The empty block
+
+Name: ____
+
+Number of the bottle: ____
+
+Amount when full: ____
+
+Amount now: ____
+
+Place: ____
+
+Word on the label (Danger, Warning or none): ____
+
+Danger: ____
+
+Keep apart from: ____
+
+Opened on: ____
+
+Use before: ____
+
+Safety data sheet: ____
+
+Waste goes to: ____
+
+
+4. Check twice a year
+
+Every bottle on the list is in its place: ____
+
+Every bottle in the room is on the list: ____
+
+Every label can be read: ____
+
+Nothing leaks, swells or has crystals around its cap: ____
+
+Nothing is past its date: ____
+
+Every chemical has its safety data sheet: ____
+
+Chemicals that react with each other stand apart: ____
+
+Checked on: ____
+
+Checked by: ____
+
+
+5. When a chemical leaves
+
+Bottle, date, and where it went: ____
+
+Take the block out of your list only when the bottle has really left the room.
+
+
+6. Good to know
+
+Sections 7 and 10 of the safety data sheet say what a chemical must stay away
+from.
+
+Some chemicals become dangerous with age. So write down the day on which you
+open a bottle.
+
+Next, walk through the room with this list and give each bottle its number.
+
+
+THE END

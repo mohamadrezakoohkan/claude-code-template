@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { readBioscienceProducts } from '../database/bioscience-products.ts';
 import { inTransaction } from '../database/connection.ts';
-import { addSampleProducts } from '../database/sample-products.ts';
+import { addSampleProducts, generalProducts } from '../database/sample-products.ts';
 import { applyTableDefinitions } from '../database/tables.ts';
 import {
   classId,
@@ -24,10 +25,11 @@ import {
 test('starting the shop again brings the texts of today, and keeps every order, price, stock, file and place', async (t) => {
   const shop = await openTestShop(t, { secondsUntilReady: 0 });
   const readAll = async (table: string) => (await shop.db.query(`SELECT * FROM ${table} ORDER BY 1`)).rows;
-  const productsOfToday = await readAll('products');
+  const [productsOfToday, areasOfToday] = [await readAll('products'), await readAll('areas')];
   await shop.db.query(`
-    UPDATE products SET price_euro_cents = 990, name = 'Old name', description = 'Old', facts = '[]', warning = 'Old';
+    UPDATE products SET price_euro_cents = 990, name = 'Old name', description = 'Old', facts = '[]', warning = 'Old', area_id = NULL;
     UPDATE products SET is_for_sale = false WHERE id = 'e-book';
+    UPDATE areas SET name = 'Old', description = 'Old', position = 9 - position;
     UPDATE services SET place = 'Another place';
     UPDATE digital_files SET content = 'Another file';
   `);
@@ -46,6 +48,7 @@ test('starting the shop again brings the texts of today, and keeps every order, 
       is_for_sale: product.id !== ebookId,
     })),
   );
+  assert.deepEqual(await readAll('areas'), areasOfToday);
   assert.deepEqual([await readAll('services'), await readAll('digital_files')], [servicesBefore, filesBefore]);
   assert.equal(paidOrder.items[0]!.product_name, 'Old name');
   assert.deepEqual(await shop.call('get_order', { purchase_code: paidOrder.purchase_code }), paidOrder);
@@ -79,7 +82,10 @@ test('two shops that start at once on a new database both start', async (t) => {
   await waitForBlockedRequests(db, 2).finally(() => holdUp.release(true)); // closing undoes the table
 
   await starts;
-  await addSampleProducts(db);
+  await Promise.all([addSampleProducts(db), addSampleProducts(db)]);
+  const { rows } = await db.query('SELECT count(*)::integer AS products, count(area_id)::integer AS in_areas FROM products');
+  const { length } = await readBioscienceProducts();
+  assert.deepEqual(rows, [{ products: generalProducts.length + length, in_areas: length }]);
 });
 
 test('losing the database connection halfway through a change does not stop the shop', async (t) => {

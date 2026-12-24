@@ -1,0 +1,135 @@
+INSTRUMENT SETTINGS SHEET
+
+A template with everything to note to repeat a measurement
+
+
+Two measurements can only be compared when they were made in the same way. This
+sheet lists what to write down, so that you or somebody else can repeat the
+measurement next year.
+
+It is a text to fill in, and it does not control an instrument.
+
+
+1. How to use it
+
+Save a copy of this file for each measurement or each series.
+
+Fill in every line. Write "none" when something does not apply, because an
+empty line looks forgotten.
+
+Write numbers with their unit: "25 °C", not "25".
+
+
+2. The question
+
+What you want to know: ____
+
+Date: ____
+
+Name: ____
+
+
+3. The instrument
+
+What it is: ____
+
+Maker and model: ____
+
+Serial number: ____
+
+Version of its program: ____
+
+Last checked with a known value on: ____
+
+Minutes switched on before the first measurement: ____
+
+
+4. The sample
+
+Name or number: ____
+
+What it is: ____
+
+Where it comes from: ____
+
+How it was prepared: ____
+
+What it was mixed with, and how much: ____
+
+Kept at which temperature, and for how long: ____
+
+
+5. The settings
+
+Kind of measurement: ____
+
+Range, from lowest to highest: ____
+
+Wavelength or filter, when it measures light: ____
+
+Time for each measurement: ____
+
+Number of repeats: ____
+
+Temperature: ____
+
+Holder, plate or probe that you used: ____
+
+Other settings that you changed: ____
+
+Name of the saved settings file: ____
+
+
+6. The checks
+
+Empty measurement, without a sample: ____
+
+Known sample, with the value that it should have: ____
+
+Known sample, with the value that you found: ____
+
+Good or not good: ____
+
+
+7. The result
+
+Reading 1: ____
+
+Reading 2: ____
+
+Reading 3: ____
+
+Average: ____
+
+Highest reading minus lowest reading: ____
+
+Name and place of the data file: ____
+
+Anything strange, such as a warning, bubbles or a power cut: ____
+
+
+8. An example of a good line
+
+The numbers here are made up.
+
+Too short: "Measured the blue sample, 0.52."
+
+Good: "Blue food colour, 1 drop in 100 ml of water, light of 630 nanometres, 1
+cm holder, 22 °C, 3 readings: 0.52, 0.53 and 0.51. Average: 0.52."
+
+With the second line, somebody who was not there can do the same.
+
+
+9. Before you leave
+
+The data file is saved in two places: ____
+
+The instrument is clean and switched off: ____
+
+This sheet lies with the data, or in the same folder: ____
+
+Next, give this sheet to somebody else and ask whether they could repeat your
+measurement with it.
+
+
+THE END

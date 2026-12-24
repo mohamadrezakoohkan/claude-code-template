@@ -63,8 +63,9 @@ function changePage(page: string): string {
   return page;
 }
 
+/** Everything in database/ that is not a program: the tables, the products and the files, also in the folders below it. */
 async function readDatabaseFiles(): Promise<Record<string, string>> {
-  const names = (await readdir(databaseFolder)).filter((name) => /\.(sql|txt)$/.test(name));
+  const names = (await readdir(databaseFolder, { recursive: true })).filter((name) => /\.(sql|json|txt)$/.test(name));
   const files = names.map(async (name) => [name, await readFile(new URL(name, databaseFolder), 'utf8')]);
   return Object.fromEntries(await Promise.all(files));
 }

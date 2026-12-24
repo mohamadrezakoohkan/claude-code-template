@@ -1,0 +1,190 @@
+GENE EDITING BASICS
+
+The spoken text of a webinar of about 12 minutes
+
+
+This is what the speaker says, from the first word to the last. It explains
+what gene editing is, what it can do and where it stops. It is the text, not
+the video, and it has no laboratory steps.
+
+Read it aloud, use it for your own talk, or read it as an article. At a calm
+pace, with short breaks, it takes about 12 minutes.
+
+
+1. Welcome
+
+Hello, and welcome. In the next twelve minutes we talk about gene editing. You
+need no knowledge of biology. If you can imagine a very long book, you know
+enough.
+
+I have three questions for today. What do people change when they edit a gene?
+What is it used for? And what can it not do?
+
+I will not show you how to do it in a laboratory. It needs training, and in
+many countries a permit as well. Today is about understanding.
+
+
+2. The book in the cell
+
+Every living thing is made of cells. You have many thousands of billions of
+them. In almost every cell lies the same book: your DNA.
+
+This book is written with only four letters: A, C, G and T. The human book has
+about three billion letters. If you read one letter each second, day and night,
+you would need almost a hundred years.
+
+A gene is one passage in this book. Many genes hold the building plan of a
+protein. Proteins do most of the work in the body: they carry oxygen, digest
+food and make muscles move. People have about twenty thousand such genes.
+
+Sometimes one letter is different from that of other people. Mostly it does
+nothing. Sometimes it changes the colour of your eyes. And sometimes one wrong
+letter causes a serious illness.
+
+So for a long time, people have had one wish: to find one place in this
+enormous book, and to change it.
+
+
+3. The search function
+
+People have changed the genes of bacteria since the 1970s, and those of plants
+since the 1980s. But for a long time it was like throwing a new page into the
+book and hoping that it landed in a good place.
+
+Gene editing is different. It works at a chosen place. There are several tools
+for it, and the best known is called CRISPR.
+
+The idea does not come from people. It comes from bacteria. Bacteria are
+attacked by viruses too. Some bacteria keep small pieces of the DNA of a virus,
+like photos of a burglar. When the same virus comes back, they compare. If the
+photo fits, a protein cuts the DNA of the virus.
+
+In 2012, researchers showed that this system can be steered. In 2020, two of
+them received the Nobel Prize in Chemistry for it.
+
+The tool has two parts. The first is a guide: a short piece of RNA, which is a
+close relative of DNA. It has about twenty letters that fit one place in the
+book. The second part is a protein that cuts. The guide leads the protein to
+its place, like a search function in a text. There the protein cuts the DNA.
+
+Think of the search field of a text program. Type a word of twenty letters, and
+it takes you to the one place where these letters stand in this order. A
+shorter word would appear in many places. That is why the guide needs its
+twenty letters.
+
+And that is all that the tool does: search and cut. The change itself is made
+by somebody else, and that is the surprising part.
+
+
+4. The repair
+
+A cut in the DNA is an emergency for a cell. So the cell repairs it at once.
+There are two ways.
+
+The first way is quick. The cell glues both ends together. This often goes a
+little wrong: a letter is lost, or one is added. Then the passage can no longer
+be read, and the gene is switched off. Researchers use this to learn what a
+gene does. Switch it off, and see what is missing.
+
+The second way is careful. The cell looks for a template and copies it. If
+researchers give it a template with the wanted letters, the cell may build them
+in. This is how a passage is corrected. But it works less often, and not in
+every kind of cell.
+
+There are newer tools as well. Some change a single letter without cutting the
+DNA all the way through. Others do not change a letter at all, and only make a
+gene louder or quieter. The search function is the same. What happens at the
+place is different. So when you read in the news that a gene was "edited", ask
+which of these was meant: switched off, corrected, or only turned down.
+
+
+5. What it is used for
+
+Most gene editing happens where you never see it: in research. Somebody who
+wants to know what a gene does changes it in cells in a dish, and looks at what
+happens.
+
+The second field is plants. Researchers try to grow wheat that resists mildew,
+or tomatoes that hold more of a certain substance. A few such plants are
+already sold in some countries. The laws differ a lot from one country to the
+next.
+
+The third field is medicine. At the end of 2023, the first treatment with
+CRISPR was approved, for two inherited blood diseases. Doctors take blood stem
+cells from the patient, edit them outside the body, and give them back. It is a
+long and hard treatment in a hospital, and it costs a great deal. Treatments
+for other diseases are being tested. Many of them will take years, and some
+will not work.
+
+
+6. Where it stops
+
+Now the third question: what can it not do?
+
+First, it can miss. In three billion letters, some places look almost like the
+right one. The tool may cut there too. So researchers have to check very
+carefully.
+
+Second, it has to get there. It is easy to reach cells in a dish. It is hard to
+reach the right cells deep inside a body.
+
+Third, most things do not hang on one gene. How tall you are depends on
+thousands of places in the DNA, and on your food. Nobody can edit talent or
+character, because there is no gene for them.
+
+And fourth, not everything that is possible is allowed. When somebody edits
+blood cells, the change ends with that person. When somebody edits an embryo,
+the change can pass to children and grandchildren, who were never asked. Many
+countries forbid this. In 2018, a researcher announced the birth of twins from
+edited embryos. Scientists around the world condemned it, and he went to
+prison.
+
+Such questions are not for scientists alone. They belong to all of us, and that
+is one good reason to know how it works.
+
+
+7. Three questions from the audience
+
+"Is gene editing the same as genetic modification?" Not quite. Modification
+often means that a gene from another living thing is added. Editing can also
+change a few letters of what is already there. The law treats the two alike in
+some places, and differently in others.
+
+"Can somebody see that a plant was edited?" Not always. A small change can look
+just like one that happened by chance in nature.
+
+"Can I have my own genes edited?" Only as part of an approved treatment or a
+study in a hospital, and only for certain diseases. Do not believe anybody who
+offers it on the internet. If you have a question about your own health, ask a
+doctor.
+
+
+8. Goodbye
+
+Let me sum up in three sentences. Gene editing searches for one place in the
+DNA and cuts it. The cell repairs the cut, and that is where the change
+happens. It has become a daily tool in research, a young one in medicine, and a
+question for all of us.
+
+Thank you for listening.
+
+
+9. Words to look up
+
+Cell: the smallest living part of a plant, an animal or a person.
+
+DNA: the long thread that carries the building plan.
+
+Gene: one passage of the DNA.
+
+RNA: a short-lived copy of a part of the DNA, or a guide as in CRISPR.
+
+Protein: a tiny machine or building block that is made from the plan of a gene.
+
+Embryo: the first stage of a new living thing.
+
+Next, tell somebody in your own words how the search and the cut work, without
+looking at the text.
+
+
+THE END

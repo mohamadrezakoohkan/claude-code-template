@@ -124,13 +124,13 @@ test('a buyer gets a physical product, from find to receive', async (t) => {
   const paidOrder = await shop.call<OrderResult>('pay_order', paymentFor(order));
   assert.equal(paidOrder.status, 'paid');
   assert.equal(paidOrder.items[0]!.status, 'on_its_way');
-  assert.match(paidOrder.items[0]!.next_action, /ready_in_seconds.*collect_parcel once the buyer picks it up/);
+  assert.match(paidOrder.items[0]!.next_action, /ready_in_seconds.*collect_parcel once the buyer says to/);
   assert.deepEqual(paidOrder.downloads, []);
   assert.equal(await stockOf(shop, notebookId), 23);
 
   const refusal = await shop.callAndFail('collect_parcel', { purchase_code });
   assert.ok(refusal.includes(paidOrder.parcel!.ready_at_label));
-  assert.match(refusal, /tell the buyer that it is ready\. Call collect_parcel again only when the buyer picks the parcel up\.$/);
+  assert.match(refusal, /tell the buyer that it is ready\. Call collect_parcel again only when the buyer says to\.$/);
 
   // Nothing runs in between: the status is different only because it is later.
   await letTimePass(shop, 60);
@@ -421,9 +421,10 @@ test('the tools explain themselves to a buyer who has no other help', async (t) 
   // and the total before paying.
   assert.match(
     instructions,
-    /Before filling the cart, tell the buyer: Tax and delivery.*cannot be cancelled once it is paid\. If a product has a warning, tell the buyer that too\.\nAs soon as there is a purchase_code, tell the buyer: Without an account.*\nBefore paying, tell the buyer the total and every notice of the order\./,
+    /Before filling the cart, tell the buyer: Tax and delivery.*cannot be cancelled once it is paid\. The products are examples: no parcel or booking is real, only the files are\. If a product has a warning, or needs something else, tell the buyer that too\.\nAs soon as there is a purchase_code, tell the buyer: Without an account.*\nBefore paying, tell the buyer the total and every notice of the order\./,
   );
-  assert.match(describedIn('find_products'), /any warning/);
+  for (const text of [instructions, describedIn('get_product')]) assert.match(text, /[Cc]all it before .* in the cart.*what else/s);
+  assert.match(describedIn('find_products'), /warnings.*Without input it does not show the whole shop.*Give an area_id to see one area/);
   assert.match(describedIn('pay_order'), /Tell the buyer first the total and every notice of the order/);
 
   // What a buyer must know before paying is in every place they may look at first.
@@ -434,9 +435,9 @@ test('the tools explain themselves to a buyer who has no other help', async (t) 
   // An agent never decides for the buyer where the parcel goes, nor that it was picked up.
   assert.match(instructions, /let the buyer choose a pickup point first/);
   assert.match(await shop.callAndFail('checkout', { purchase_code: cart.purchase_code }), /let the buyer choose one/);
-  assert.match(instructions, /collect_parcel stands for the buyer picking it up: call it only then/);
+  assert.match(instructions, /collect_parcel stands for the buyer picking it up: call it only when the buyer says to/);
   const { next_action: whenReady } = paidOrder.items.find(({ product_id }) => product_id === notebookId)!;
-  assert.match(whenReady, /^Tell the buyer that the parcel is ready.*Call collect_parcel once the buyer picks it up/);
+  assert.match(whenReady, /^Tell the buyer that the parcel is ready.*Call collect_parcel once the buyer says to/);
 });
 
 test('the tool listing says what a buyer could misunderstand, and leaves out what only costs reading time', async (t) => {
@@ -444,7 +445,10 @@ test('the tool listing says what a buyer could misunderstand, and leaves out wha
   const { tools } = await shop.client.listTools();
   const describedIn = (name: string) => JSON.stringify(tools.find((tool) => tool.name === name));
 
-  assert.match(describedIn('find_times'), /really open, public holidays included.*not listed is taken or closed/);
+  assert.match(describedIn('find_times'), /Every listed time can be booked, public holidays included.*not listed is taken or closed/);
+  assert.match(describedIn('find_products'), /or with an area_id only of that area.*Above 0, tell the buyer that there is more/);
+  assert.match(describedIn('find_products'), /A danger or a limit on use\. Tell the buyer/, 'without one, the buyer may still need something else');
+  assert.match(describedIn('get_product'), /Also needed is what the buyer must have already: tell the buyer/);
   assert.match(describedIn('collect_parcel'), /Collecting is simulated: this call stands for the buyer picking it up/);
   assert.match(describedIn('get_order'), /"url":\{[^}]*only to the buyer: it contains the purchase_code/);
 

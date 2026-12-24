@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import type { TestContext } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { createContext, runInContext } from 'node:vm';
 import { startStandIn } from './interface-stand-in.ts';
 import { type Browser, openPage } from './page-without-browser.ts';
@@ -91,6 +92,13 @@ export async function openShopPage(
     return { arrived, release, letThrough: () => void delete held[tool] };
   }
   return { ...screen, errors, errorsAfterHold, before, calls, hold, firstRead };
+}
+
+/** Waits for what the page reads without a button, such as the products again after a door. */
+export async function finishReading(screen: ShopPage): Promise<void> {
+  const deadline = Date.now() + 5000;
+  while (screen.calls.some((call) => !call.isAnswered) && Date.now() < deadline) await sleep(5);
+  await sleep(5); // so that the page has drawn it
 }
 
 /** What the Claude app reports when something in the shop is broken, so when the shop did not refuse. */

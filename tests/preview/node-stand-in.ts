@@ -1,6 +1,6 @@
 // Stands in for "node:crypto" and "node:fs/promises" in the preview: the few functions of them that the shop uses.
 
-/** The .sql and .txt files of database/, as { name: text }. The build puts them here. */
+/** The files of database/, as { name: text }. One in a folder has the folder in its name. The build puts them here. */
 declare const databaseFiles: Record<string, string>;
 
 export function randomBytes(size: number) {
@@ -14,9 +14,8 @@ export async function readdir(_folder: URL): Promise<string[]> {
   return Object.keys(databaseFiles);
 }
 
-export async function readFile(file: URL, encoding?: 'utf8'): Promise<string | Uint8Array> {
-  const name = file.pathname.split('/').at(-1)!;
-  const text = databaseFiles[name];
-  if (text === undefined) throw new Error(`The preview was built without the file ${name}`);
-  return encoding ? text : new TextEncoder().encode(text);
+export async function readFile(file: URL, _encoding: 'utf8'): Promise<string> {
+  const name = Object.keys(databaseFiles).find((name) => file.pathname.endsWith(`/${name}`));
+  if (name === undefined) throw new Error(`The preview was built without the file ${file.pathname}`);
+  return databaseFiles[name]!;
 }

@@ -1,0 +1,165 @@
+FROM READINGS TO A RESULT
+
+A worksheet to do by hand, with made-up numbers
+
+
+Many tests in a laboratory give a colour: the darker the colour, the more there
+is of what you look for. An instrument turns the colour into a number, the
+reading. But a reading is not yet an amount.
+
+This worksheet shows how to get from one to the other with a pencil, a ruler
+and squared paper. All numbers are made up, and part 9 is empty for your own.
+Use it to learn, never to find out whether somebody is ill.
+
+
+1. What you need
+
+Squared paper, a pencil and a ruler.
+
+A calculator.
+
+The readings of your samples.
+
+The readings of a few known samples: you know exactly how much is in them.
+Together they make the curve.
+
+
+2. The readings
+
+Each sample was measured twice. The amounts are in units per ml.
+
+Known sample, 0 units: 0.11 and 0.11
+
+Known sample, 10 units: 0.30 and 0.32
+
+Known sample, 20 units: 0.50 and 0.54
+
+Known sample, 30 units: 0.69 and 0.71
+
+Known sample, 40 units: 0.90 and 0.94
+
+Known sample, 50 units: 1.10 and 1.12
+
+Check sample, which should give 25 units: 0.58 and 0.62
+
+Sample A, made 10 times thinner with water: 0.62 and 0.66
+
+Sample B, made 10 times thinner with water: 1.50 and 1.54
+
+
+3. Take the average
+
+Add the two readings and divide by 2.
+
+For sample A: 0.62 + 0.66 = 1.28, and 1.28 / 2 = 0.64.
+
+Look at the difference between the two readings as well. Here it is 0.04, which
+is about 6% of the average. More than 10% is a reason to measure again.
+
+The averages of the known samples: 0.11, 0.31, 0.52, 0.70, 0.92 and 1.11.
+
+The check sample: 0.60. Sample A: 0.64. Sample B: 1.52.
+
+
+4. Take away the empty reading
+
+The sample with 0 units still gives 0.11. That comes from the plate and the
+liquid, not from what you look for. So take 0.11 away from every average.
+
+The known samples become: 0, 0.20, 0.41, 0.59, 0.81 and 1.00.
+
+The check sample becomes 0.49. Sample A becomes 0.53. Sample B becomes 1.41.
+
+
+5. Draw the curve
+
+Write the amounts below the paper, from 0 to 50.
+
+Write the readings along the left side, from 0 to 1.00.
+
+Make a dot for each known sample. The dot for 20 units sits above 20, at the
+height of 0.41.
+
+Lay the ruler so that the line starts at 0 and passes as close as possible to
+all dots. Some dots lie a little above it and some a little below. That is
+normal.
+
+Do the dots bend away from the ruler? Then draw a smooth curve through them,
+and use only the drawing. The sum in part 6 works for a straight line only.
+
+
+6. Read the result
+
+On paper: find 0.53 on the left side, go right until you meet the line, then go
+down. You land between 26 and 27 units.
+
+With a sum: the line reaches 1.00 at 50 units. So 1 unit gives 1.00 / 50 =
+0.020.
+
+Sample A: 0.53 / 0.020 = 26.5 units per ml.
+
+Sample A was made 10 times thinner before the test. So the sample itself holds
+26.5 x 10 = 265 units per ml.
+
+
+7. Check yourself
+
+The check sample gives 0.49 / 0.020 = 24.5 units. It should be 25. The
+difference is 0.5, or 2%. That is close enough.
+
+Decide before the test how much difference you accept, for example 10%. When
+the check sample is further away, do not use any result of that day.
+
+
+8. The trap: sample B
+
+Sample B gives 1.41, which is higher than the highest known sample. The sum
+would say 70.5 units, but nobody knows whether the line still goes straight up
+there.
+
+So the only true answer today is "more than 50 units in the thinned sample".
+Make sample B thinner, for example 50 times instead of 10, and measure it
+again.
+
+
+9. Your own numbers
+
+Date and name: ____
+
+Empty reading, average: ____
+
+Known sample 1, amount: ____
+
+Known sample 1, average minus the empty reading: ____
+
+Copy the two lines above for each known sample.
+
+Reading for 1 unit, from the line: ____
+
+Check sample, found and expected: ____
+
+My sample, average minus the empty reading: ____
+
+My sample, units in the thinned sample: ____
+
+Times that I made it thinner: ____
+
+My result, with its unit: ____
+
+Is the reading lower than that of the highest known sample: ____
+
+
+10. Words that you will meet
+
+Standard curve: the line through the known samples.
+
+Blank: the empty reading.
+
+Duplicate: one sample measured twice.
+
+Dilution factor: how many times thinner you made the sample.
+
+Next, cover the answers and work out sample A once more on your own.
+
+
+THE END

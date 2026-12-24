@@ -1,0 +1,123 @@
+STRUCTURE CODES OF 20 MOLECULES
+
+A list with the name, the formula and the text code of each
+
+
+A text code writes a molecule as one line of letters. A chemistry program turns
+it into a drawing. This way of writing is called SMILES.
+
+This file holds the codes, not the drawings. Copy a code, paste it into a
+program that knows SMILES, and the molecule appears.
+
+
+1. How to read a code
+
+Letters are atoms: C is carbon, O is oxygen, N is nitrogen, Na is sodium, Cl is
+chlorine.
+
+Hydrogen is left out. The program adds it where a place is free.
+
+Atoms next to each other are bound to each other.
+
+The sign = is a double bond, and # is a triple bond.
+
+Round brackets hold a side branch.
+
+Two equal numbers close a ring: the atoms in front of these numbers are bound
+to each other.
+
+Small letters stand in a ring that shares its bonds, as in vanillin.
+
+Square brackets hold an atom with a charge. A point separates two parts.
+
+
+2. Small molecules
+
+Water. Formula: H2O. Code: O
+
+Oxygen. Formula: O2. Code: O=O
+
+Nitrogen. Formula: N2. Code: N#N
+
+Carbon dioxide. Formula: CO2. Code: O=C=O
+
+Methane, the main part of natural gas. Formula: CH4. Code: C
+
+Ammonia. Formula: NH3. Code: N
+
+
+3. From the kitchen
+
+Table salt. Formula: NaCl. Code: [Na+].[Cl-]
+
+Baking soda. Formula: NaHCO3. Code: [Na+].OC([O-])=O
+
+Alcohol (ethanol). Formula: C2H6O. Code: CCO
+
+Acetic acid, the sour part of vinegar. Formula: C2H4O2. Code: CC(=O)O
+
+Citric acid, from lemons. Formula: C6H8O7. Code: OC(=O)CC(O)(CC(=O)O)C(=O)O
+
+Lactic acid, from yoghurt. Formula: C3H6O3. Code: CC(O)C(=O)O
+
+Glucose, a simple sugar. Formula: C6H12O6. Code: OCC1OC(O)C(O)C(O)C1O
+
+Table sugar (sucrose). Formula: C12H22O11. Code:
+OCC1OC(OC2(CO)OC(CO)C(O)C2O)C(O)C(O)C1O
+
+Caffeine, from coffee and tea. Formula: C8H10N4O2. Code:
+CN1C=NC2=C1C(=O)N(C)C(=O)N2C
+
+Vanillin, the smell of vanilla. Formula: C8H8O3. Code: COc1cc(C=O)ccc1O
+
+
+4. From nature and the household
+
+Acetone, in some nail varnish removers. Formula: C3H6O. Code: CC(C)=O
+
+Glycerol, in many hand creams. Formula: C3H8O3. Code: OCC(O)CO
+
+Urea, a plant food. Formula: CH4N2O. Code: NC(N)=O
+
+Limonene, the smell of oranges. Formula: C10H16. Code: CC1=CCC(CC1)C(C)=C
+
+
+5. What these codes leave out
+
+Some molecules exist in two forms, like a left and a right hand. These codes do
+not say which hand is meant. That matters for the sugars, lactic acid and
+limonene.
+
+So the code of glucose here also fits galactose, another sugar with the same
+atoms in the same order. When the hand matters, look for a longer code with the
+sign @.
+
+One molecule can have several correct codes. CCO and OCC are both ethanol. A
+program sees that they are the same.
+
+
+6. Count along: ethanol
+
+The code is CCO: two carbons and one oxygen in a row.
+
+Carbon has four places. The first one uses one place for its neighbour, so
+three hydrogens fit.
+
+The second carbon has two neighbours, so two hydrogens fit.
+
+Oxygen has two places. One is taken, so one hydrogen fits.
+
+Together: 2 carbons, 6 hydrogens and 1 oxygen, or C2H6O.
+
+
+7. Try it yourself
+
+Write the code of propane: three carbons in a row.
+
+Answer: CCC, with the formula C3H8.
+
+Next, paste the code of caffeine into a chemistry program, and find its two
+rings.
+
+
+THE END

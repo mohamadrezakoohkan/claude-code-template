@@ -82,6 +82,9 @@ class PageDocument {
   body = new PagePart(this, 'BODY');
   activeElement = this.body;
   places = new Map<string, { top: number; bottom: number }>();
+  /** The sizes that the script gives to the styles, by name. */
+  sizes = new Map<string, string>();
+  documentElement = { style: { setProperty: (name: string, size: string) => void this.sizes.set(name, size) } };
   createElement(tag: string) { return new PagePart(this, tag.toUpperCase()); }
   createElementNS(_namespace: string, tag: string) { return new PagePart(this, tag); }
   createText(text: string) { return Object.assign(new PagePart(this, '#text'), { data: text }); }

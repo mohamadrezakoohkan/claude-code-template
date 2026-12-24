@@ -1,0 +1,305 @@
+LABORATORY BASICS
+
+An e-book in eight short chapters
+
+
+This e-book is for people who enter a laboratory for the first time: a new
+colleague, a student, or somebody who is curious. It explains what people
+measure, mix and write down there, and why they do it in that way.
+
+One example runs through all chapters: how much sugar is in a lemonade? Its
+numbers are made up, but they are close to real ones.
+
+This e-book does not replace the training in your own laboratory. Where the two
+differ, follow the rules of the laboratory.
+
+
+1. What a laboratory is for
+
+A laboratory is a room for asking questions in such a way that somebody else
+can check the answer. The machines look impressive, but they are not the point.
+The point is that the answer does not depend on who you are, or on what you
+hope to find.
+
+Most work follows the same path. First comes a question. Then comes a sample,
+which is a small part of the thing that you want to know about. Then comes a
+method: the steps, written down before you begin. At the end there is a result,
+and a note on how sure you are.
+
+A good question can be answered with a measurement. "Is this lemonade too
+sweet?" cannot, because it depends on your taste. "How many grams of sugar are
+in 100 ml of this lemonade?" can.
+
+The sample matters as much as the method. Lemonade is the same everywhere in
+the bottle, so any glass will do. Soup is not: the vegetables lie at the
+bottom. Somebody who only takes the top measures something else. So stir first,
+or take several samples.
+
+Now we need a method for the lemonade. Sugar makes water heavier. So 100 ml of
+lemonade weighs more than 100 ml of water, and the difference tells how much
+sugar is in it. That is our plan, and it needs only a balance and a flask.
+
+Not every laboratory looks the same. In one, people grow cells. In another,
+they test the water of a town or the strength of a plastic. But the path from
+the question to the result is the same in all of them, and so are the basics in
+this e-book.
+
+Remember: first the question, then the method, and only then the machine.
+
+
+2. The rules of the room
+
+Most accidents in a laboratory are small and ordinary: a cut from broken glass,
+a splash, a hot plate that looked cold. A few habits prevent most of them.
+
+Do not eat, drink or put on make-up in the room. What is on the bench ends up
+on your hands, and then in your mouth. For the same reason, never drink from a
+laboratory glass, however clean it looks.
+
+Wear closed shoes, a lab coat and safety glasses or goggles. Tie long hair
+back. Take the coat off when you go to eat.
+
+Wear gloves for the task that needs them, and take them off afterwards. A
+person with gloves on who opens a door leaves something on the handle for
+everybody else.
+
+Know four places by heart: the way out, the eye wash, the fire extinguisher and
+the first-aid box. Look for them on your first day, before you look for your
+desk.
+
+Read the label before you open a bottle. The red and white danger pictures and
+one word, "Warning" or "Danger", tell you how careful to be. The safety data
+sheet says the rest.
+
+Label everything, even a glass that you leave for five minutes. Write what is
+in it, the date and your name. A clear liquid without a label is a puzzle that
+nobody wants to solve, and it has to be thrown away as if it were dangerous.
+
+Say it when something went wrong. In a good laboratory, nobody is blamed for
+telling.
+
+Our lemonade is harmless. Still, once it has been in a laboratory glass, nobody
+drinks it.
+
+Remember: the label comes before the liquid.
+
+
+3. Glass and plastic
+
+Every vessel is made for one job. The shape tells you which.
+
+A beaker is a wide glass with a spout. It is for mixing and pouring. The lines
+on it are only rough, so do not use them to measure.
+
+A conical flask has a narrow neck. You can swirl it without spilling.
+
+A measuring cylinder is tall and narrow, with many lines. It is for measuring
+amounts from about 10 ml up, to within about 1%.
+
+A volumetric flask has a round belly and a long, thin neck with a single line.
+It measures one amount only, but very exactly. When a method says "make 100
+ml", this is the vessel to use.
+
+A pipette moves small amounts. The kind with a button takes up millionths of a
+litre, called microlitres, into a plastic tip that is used once.
+
+A tube with a cap keeps a sample. Small ones hold 1.5 or 2 ml, and large ones
+with a pointed end hold 15 or 50 ml.
+
+Glass or plastic? Heat-resistant glass can stand on a hotplate and does not
+hold on to colours or smells. But it breaks, and a crack makes it dangerous
+when it is heated. Plastic does not break easily, but some solvents soften it,
+and it melts. Look at every glass before you use it, and put a cracked one in
+the box for broken glass.
+
+Clean glass is part of the measurement. Wash it soon after use, before anything
+dries on, and rinse it with distilled water at the end. This is water without
+the salts that tap water leaves behind as white spots. Water should run off it
+as an even film. Where it forms drops, there is still grease on the glass.
+
+For the lemonade, we take a volumetric flask of 100 ml, because everything
+depends on the exact amount.
+
+Remember: a beaker is for mixing, and a flask with one line is for measuring.
+
+
+4. Weighing and measuring
+
+A balance has to stand level, on a firm table, away from draughts. Close its
+small doors before you read the number. Let warm things cool first, because
+warm air rises around them and makes them seem lighter.
+
+Put the empty dish on the balance and press the button that sets it to zero.
+This is called taring. Now the balance shows only what you add.
+
+Never put a powder straight on the plate. Use a dish or a piece of paper, and
+brush away what falls beside it.
+
+Liquids in a narrow glass have a curved surface. In water, the middle is lower
+than the edge. Read the lowest point, with your eye at the same height as the
+line. From above or below, you read a wrong number.
+
+Two words are often mixed up. A measurement is exact in one sense when it comes
+out the same each time. It is exact in another sense when it is close to the
+truth. The first is called precise, the second accurate. A balance that always
+shows 2 g too much gives the same number each time, and it is always wrong.
+That is why a balance is checked with a known weight. This check is called
+calibration: comparing a device with a known value.
+
+Write the number as you see it, with all its digits. If the balance shows 25.40
+g, do not write 25.4 g. The last zero says how finely you measured.
+
+And write the unit. "25.40" alone means nothing: it can be grams, millilitres
+or degrees.
+
+For the lemonade, we first stir it until all bubbles are gone, because gas
+takes up room and weighs almost nothing. We put the empty, dry flask on the
+balance and set it to zero. Then we fill the flask to its line and weigh it.
+The balance shows 103.3 g. The same flask with water shows 99.8 g.
+
+Remember: set to zero, read at eye level, and write the unit.
+
+
+5. Making a solution
+
+A solution is a liquid in which something is dissolved. Salt water is a
+solution. So is our lemonade.
+
+How strong it is, is called its concentration. The simplest way to write it is
+in grams per 100 ml, or in percent. Salt water of 1% has 1 g of salt in 100 ml.
+
+There is one mistake that almost everybody makes once. To make 100 ml of a
+sugar solution with 10 g of sugar, do not add 10 g of sugar to 100 ml of water.
+The sugar takes up room too, so you would end up with about 106 ml. Do it like
+this instead.
+
+Weigh 10 g of sugar in a beaker.
+
+Add about 70 ml of water and stir until it is clear.
+
+Pour it into the volumetric flask. Rinse the beaker twice with a little water,
+and add that too.
+
+Fill the flask to the line, the last drops with a pipette.
+
+Close it and turn it upside down ten times.
+
+Put a label on it: what it is, how strong it is, the date and your name.
+
+To make a strong solution weaker, there is a short sum. The amount that you
+need is the weak strength times the final volume, divided by the strong
+strength. For 100 ml of 2% from a solution of 10%: 2 x 100 / 10 = 20 ml. So
+take 20 ml and fill up to 100 ml with water.
+
+For the lemonade, we make two known solutions: 5 g and 10 g of sugar in 100 ml.
+We weigh them in the same flask. They show 101.7 g and 103.7 g.
+
+Remember: dissolve first, and fill to the line afterwards.
+
+
+6. Heat, cold and movement
+
+Temperature changes almost everything. A warm liquid takes up more room than a
+cold one, reactions run faster, and living samples spoil. So a method always
+names the temperature, and "room temperature" means about 20 to 25 °C.
+
+A hotplate heats a beaker from below. It looks the same whether it is hot or
+cold, so hold your hand above it, not on it. Never heat a closed bottle: the
+pressure can burst it.
+
+A water bath is a tub of warm water with an exact temperature. It heats gently,
+and nothing in it gets hotter than the water.
+
+A fridge keeps samples at 2 to 8 °C, a freezer at -20 °C and a very cold
+freezer at -80 °C. Open the door only for a short time. Liquids that burn do
+not belong in a household fridge, because its switches can make sparks.
+
+A magnetic stirrer turns a small white bar in the glass, so nobody has to stir
+by hand. Begin slowly. When the speed is too high, the bar jumps about and the
+liquid splashes.
+
+A centrifuge spins tubes so fast that the heavy parts sink to the bottom.
+Opposite each tube goes another one of the same weight, otherwise the machine
+shakes. Keep the lid closed until everything stands still.
+
+All our flasks stood in the same room for two hours before we weighed them. A
+cold lemonade is a little denser than a warm one, and would have seemed
+sweeter.
+
+Remember: let everything reach the same temperature before you compare it.
+
+
+7. Writing it down
+
+If it is not written down, it did not happen. That sounds strict, but after
+three weeks nobody remembers which flask was which.
+
+Use a notebook with fixed pages, or a program that keeps old versions. Write
+with a pen. Put the date on every page.
+
+Write what you do while you do it, not in the evening. For each experiment,
+note six things: the question, the materials, the steps, the readings, what
+looked strange, and what you think it means.
+
+Keep what you saw apart from what you think. "The liquid turned cloudy" is
+something that you saw. "The sugar was bad" is something that you think. Later,
+you may find another reason for the cloud.
+
+Never tear out a page, and never make a mistake invisible. Put one line through
+it, so that it can still be read, and write the right number next to it with
+the date.
+
+Write down failures too. They save somebody else a week, and that somebody is
+often you.
+
+A good test: give the page to a colleague. If this person can repeat your work
+without asking anything, the page is good.
+
+The page for our lemonade says: flask of 100 ml, room at 21 °C, lemonade
+stirred until free of bubbles, readings of 99.8 g, 101.7 g, 103.7 g and 103.3
+g.
+
+Remember: write it for somebody who was not there.
+
+
+8. Can you trust the result?
+
+Now we work out the lemonade. The 10 g of sugar made the flask 103.7 - 99.8 =
+3.9 g heavier. So each gram of sugar adds 0.39 g. The lemonade is 103.3 - 99.8
+= 3.5 g heavier than water. And 3.5 / 0.39 is about 9. So there are about 9 g
+of sugar in 100 ml.
+
+Is that true? Four questions help.
+
+Does the known sample come out right? We test the sum with the 5 g solution:
+101.7 - 99.8 = 1.9 g, and 1.9 / 0.39 is about 4.9. It should be 5. That is
+close.
+
+Does the empty sample show nothing? We fill the flask with plain water once
+more, at the end of the day. It shows 99.8 g again, so nothing has changed.
+Good.
+
+Does it come out the same again? One measurement is no measurement. Do it three
+times, each time with a fresh glass of lemonade, and give the average and the
+difference between the highest and the lowest.
+
+Could something else give the same result? Yes. Our balance cannot tell sugar
+from acid or juice. Everything that is dissolved makes the lemonade heavier. So
+the honest answer is: "about 9 g of dissolved matter in 100 ml, most of it
+probably sugar."
+
+That last sentence is what laboratory work is about. A result is a number, plus
+everything that you know about its limits.
+
+If a result surprises you, look for a mistake first. If it pleases you, look
+twice as hard, because then you are tempted not to look at all.
+
+Remember: a known sample, an empty sample, three repeats and an honest
+sentence.
+
+Next, try it in a kitchen: weigh the same small bottle, filled to the brim,
+once with water and once with lemonade without bubbles, and see which one is
+heavier.
+
+
+THE END

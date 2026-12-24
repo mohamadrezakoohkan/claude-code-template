@@ -1,0 +1,116 @@
+CHROMATOGRAPHY RUN LOG
+
+A template for the settings and the results of each run
+
+
+Chromatography is splitting a mixture into its parts. A liquid or a gas carries
+the mixture through a column, the tube in which it is split, and a detector
+draws a curve of what comes out.
+
+This log keeps everything that you need to repeat a run, or to find out why two
+runs differ. It is a text to fill in, and it does not read or control an
+instrument.
+
+
+1. How to use it
+
+Save a copy of this file for each day or each project.
+
+Fill in part 2 once for a series with the same settings. Copy part 3 for each
+run.
+
+Write down what you really set, not what the method says.
+
+
+2. The settings
+
+Name of the method: ____
+
+Instrument: ____
+
+Column, with its length and width: ____
+
+Number of runs on this column so far: ____
+
+Liquid or gas that carries the mixture: ____
+
+Flow, in ml per minute: ____
+
+Temperature of the column, in °C: ____
+
+Amount of sample, in microlitres: ____
+
+Detector and its setting: ____
+
+Length of one run, in minutes: ____
+
+
+3. The run
+
+Number of the run: ____
+
+Date and time: ____
+
+Name: ____
+
+Sample: ____
+
+How the sample was prepared: ____
+
+Pressure at the start: ____
+
+Name of the file with the curve: ____
+
+
+4. The peaks
+
+A peak is a hill in the curve. Each peak is one part of the mixture, or several
+parts that were not split. Copy this block for each peak.
+
+Number of the peak: ____
+
+Time at its top, in minutes: ____
+
+Size of the area below it: ____
+
+What it is: ____
+
+
+5. The check
+
+Run a known sample at the start and at the end of the day.
+
+Time that you expect: ____
+
+Time that you found: ____
+
+Area that you expect: ____
+
+Area that you found: ____
+
+Good or not good: ____
+
+
+6. When something looks wrong
+
+The pressure rises from run to run: a filter or the column may be blocked.
+
+All peaks come too late: the flow may be too low, or there is a leak.
+
+A peak appears in an empty sample: something stayed behind from the run before.
+
+A peak is broad or has a tail: the column may be old, or there was too much
+sample.
+
+What you saw: ____
+
+What you changed: ____
+
+What happened then: ____
+
+Change one thing at a time, or you never learn what helped.
+
+Next, fill in part 2 with the settings of your last good run.
+
+
+THE END

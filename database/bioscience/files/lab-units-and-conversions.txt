@@ -1,0 +1,167 @@
+LAB UNITS AND CONVERSIONS
+
+A list to look things up, for volume, weight, length and temperature
+
+
+This list shows how the units of a laboratory fit together, and how to change
+one into another. Values with "about" are rounded.
+
+
+1. The small words in front
+
+They mean the same for every unit.
+
+Kilo: 1000 times as much.
+
+Deci: one tenth.
+
+Centi: one hundredth.
+
+Milli: one thousandth.
+
+Micro: one millionth. Its sign is the Greek letter mu, which looks like a u
+with a tail.
+
+Nano: one thousandth of a micro.
+
+Pico: one thousandth of a nano.
+
+
+2. Volume
+
+1 litre = 1000 ml
+
+1 decilitre = 100 ml
+
+1 ml = 1000 microlitres
+
+1 ml = 1 cubic centimetre
+
+1 teaspoon = about 5 ml
+
+1 tablespoon = about 15 ml
+
+1 US gallon = about 3.79 litres
+
+1 British gallon = about 4.55 litres
+
+1 US fluid ounce = about 29.6 ml
+
+1 British fluid ounce = about 28.4 ml
+
+
+3. Weight
+
+1 kg = 1000 g
+
+1 g = 1000 mg
+
+1 mg = 1000 micrograms
+
+1 microgram = 1000 nanograms
+
+1 pound = about 454 g
+
+1 ounce = about 28.3 g
+
+1 ml of water weighs about 1 g. This is not true for other liquids: 1 ml of
+ethanol weighs about 0.79 g, and 1 ml of glycerol about 1.26 g.
+
+
+4. Length
+
+1 m = 100 cm
+
+1 cm = 10 mm
+
+1 mm = 1000 micrometres
+
+1 micrometre = 1000 nanometres
+
+1 inch = 2.54 cm
+
+1 foot = 30.48 cm
+
+To get a feeling for it: a hair is about 70 micrometres thick. Many bacteria
+are 1 to 5 micrometres long. A DNA thread is about 2 nanometres wide.
+
+
+5. Temperature
+
+From °C to °F: times 1.8, then plus 32.
+
+From °F to °C: minus 32, then divided by 1.8.
+
+From °C to kelvin: plus 273.15.
+
+From kelvin to °C: minus 273.15.
+
+-80 °C = -112 °F, a very cold freezer
+
+-20 °C = -4 °F, a normal freezer
+
+0 °C = 32 °F, melting ice
+
+4 °C = 39.2 °F, a fridge
+
+20 °C = 68 °F, a room
+
+37 °C = 98.6 °F, the inside of the body
+
+100 °C = 212 °F, boiling water at sea level
+
+121 °C = 249.8 °F, hot steam under pressure
+
+
+6. How much is in a liquid
+
+1 g per litre = 1 mg per ml
+
+1 mg per ml = 1 microgram per microlitre
+
+1 mg per litre = about 1 part per million in water
+
+1% (weight in volume) = 1 g in 100 ml = 10 mg per ml
+
+
+7. Change a unit in three steps
+
+Step 1: ask whether the new unit is smaller or larger.
+
+Step 2: for a smaller unit, multiply. For a larger unit, divide.
+
+Step 3: ask whether the answer can be true.
+
+Example 1: 0.25 ml in microlitres. A microlitre is smaller, so multiply: 0.25 x
+1000 = 250 microlitres.
+
+Example 2: 1500 mg in g. A gram is larger, so divide: 1500 / 1000 = 1.5 g.
+
+Example 3: 98.6 °F in °C. 98.6 - 32 = 66.6, and 66.6 / 1.8 = 37 °C.
+
+
+8. Common mistakes
+
+Milli and micro. Both begin with an m, and they differ by a factor of 1000.
+Write "microlitre" in full.
+
+Comma and point. 1,500 is one and a half in some countries, and one thousand
+five hundred in others. Leave the comma out.
+
+A zero that is lost. Write 0.5 and not .5, because a point is easy to miss.
+
+
+9. Test yourself
+
+Question 1: how many microlitres are 2.5 ml?
+
+Question 2: how many mg are 0.04 g?
+
+Question 3: how many °F are 25 °C?
+
+Answers: 2500 microlitres, 40 mg and 77 °F.
+
+Next, print this list and hang it next to the balance.
+
+
+THE END

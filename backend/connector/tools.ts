@@ -4,7 +4,6 @@ import * as z from 'zod';
 import { createAccount, createCartInAccount, replaceCode, replaceWords, savePurchase } from '../accounts/accounts.ts';
 import { BuyerError } from '../buyer-error.ts';
 import { createCart, setQuantity, setTime } from '../cart/cart.ts';
-import { findProducts } from '../catalog/products.ts';
 import { getFile } from '../delivery/digital-files.ts';
 import { collectParcel } from '../delivery/parcels.ts';
 import { pickupPoints } from '../delivery/pickup-points.ts';
@@ -13,8 +12,8 @@ import { checkout } from '../orders/orders.ts';
 import { payOrder } from '../payments/payments.ts';
 import * as results from './results.ts';
 
-const instructions = `An online shop for digital products, physical products and services, alone or together in one cart. To buy something:
-1. find_products: see what is for sale, what it costs and how many are left. get_product: see one product in full, with its facts and how, when and where the buyer receives it.
+const instructions = `An online shop for digital products, physical products and services, alone or together in one cart. Most of them are in the category Bioscience, for laboratories. To buy something:
+1. find_products: see what is for sale, what it costs and how many are left. Without input it shows only the general products and the areas: give an area_id to find the rest. get_product: call it before a product goes in the cart. Only there you see its facts, such as what else the buyer needs to use it, and how, when and where the buyer receives it.
 2. create_cart: get a private purchase_code. Save it.
 3. Fill the cart. The type of each product says how:
    - digital or physical: set_quantity puts it in the cart or changes how many.
@@ -24,14 +23,14 @@ const instructions = `An online shop for digital products, physical products and
 5. pay_order: pay. Payment is simulated: no card and no real money.
 6. Receive, by type:
    - digital: get_file returns the content.
-   - physical: all of them come in one parcel, ready a little while after payment. collect_parcel stands for the buyer picking it up: call it only then.
+   - physical: all of them come in one parcel, ready a little while after payment. collect_parcel stands for the buyer picking it up: call it only when the buyer says to.
    - service: the buyer goes to the place at the chosen time and shows the purchase_code.
 get_order shows the order at any time, with the status and the next action of every item.
 A paid order also has a payment_id. track_order shows with it what was bought, how far it is, and where and when it is received. It cannot open or change anything.
 The cart can change until it is paid. After a change, call checkout again.
 Nothing is reserved until it is paid: another buyer can still take the last product or the chosen time.
 Every time has a label in words, on the clock of the shop: show it to the buyer unchanged.
-Before filling the cart, tell the buyer: ${results.noticesBeforeCart.join(' ')} If a product has a warning, tell the buyer that too.
+Before filling the cart, tell the buyer: ${results.noticesBeforeCart.join(' ')} If a product has a warning, or needs something else, tell the buyer that too.
 As soon as there is a purchase_code, tell the buyer: ${results.noticeAboutCode}
 Before paying, tell the buyer the total and every notice of the order.
 No name, email or account is needed. The purchase_code opens the cart and its order: share it only with the buyer. The payment_id can be shared, but first tell the buyer what it shows.
@@ -52,6 +51,7 @@ const purchaseCode = buyerText('The private code from create_cart');
 const accountWords = buyerText('The eight words of the account, in their order, with spaces between them');
 const paymentId = buyerText('The payment_id that pay_order and get_order show, such as PAY-7K3M-9QTX-2BHD-W5RN');
 const productId = buyerText('The product_id from find_products');
+const areaId = buyerText('An area_id from areas: shows every product in that area');
 const serviceStart = 'The start of a free time from find_times, unchanged, such as 2027-01-04T15:00:00+01:00';
 const pickupPointIds = pickupPoints.map((point) => point.pickup_point_id);
 
@@ -80,20 +80,14 @@ export function createShopTools(db: Pool, shopUrl: string | undefined, secondsUn
     {
       title: 'Find products',
       description:
-        'List everything the shop sells, with descriptions, prices, any warning and how many are left. Start here. ' +
-        'get_product shows the facts of one product, and find_times when a service is free.',
-      inputSchema: toolInput({}),
+        'Find products, with descriptions, prices, how many are left and warnings. Start here. Without input it does not ' +
+        'show the whole shop: only the general products and the areas of Bioscience. Give an area_id to see one area. ' +
+        'get_product shows the facts of one product, such as what else it needs, and find_times when a service is free.',
+      inputSchema: toolInput({ area_id: areaId.optional() }),
       outputSchema: results.productsResult,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    () =>
-      answer(async () => ({
-        products: await findProducts(db),
-        next_step:
-          'To buy a product, call create_cart, then set_quantity with its product_id. ' +
-          'For a service, call find_times with its product_id to see when it is free, then create_cart and set_time. ' +
-          'To know more about a product first, such as its size or weight, call get_product.',
-      })),
+    ({ area_id }) => answer(() => results.describeProducts(db, area_id)),
   );
 
   server.registerTool(
@@ -101,9 +95,10 @@ export function createShopTools(db: Pool, shopUrl: string | undefined, secondsUn
     {
       title: 'See a product',
       description:
-        'See one product in full: what find_products shows, and also its facts (such as size, weight, length or what to bring), ' +
-        'how, when and where the buyer receives it, and the terms. ' +
-        'Use it when the buyer wants to know more about a product, or to compare. Buying works without it.',
+        'See one product in full: what find_products shows, and also its facts (such as size, weight, length, what to bring or ' +
+        'what else is needed to use it), how, when and where the buyer receives it, and the terms. ' +
+        'Call it before you put a product in the cart, and tell the buyer what else is needed: find_products does not show that. ' +
+        'Use it to compare products too.',
       inputSchema: toolInput({ product_id: productId }),
       outputSchema: results.productResult,
       annotations: { readOnlyHint: true, openWorldHint: false },
@@ -169,7 +164,7 @@ export function createShopTools(db: Pool, shopUrl: string | undefined, secondsUn
       title: 'Find times',
       description:
         'List the free times of a service in the next two weeks, up to last_day_shown, and the place where it happens. ' +
-        'Every listed time is really open, public holidays included. A time up to that day that is not listed is taken or closed. ' +
+        'Every listed time can be booked, public holidays included. A time up to that day that is not listed is taken or closed. ' +
         'Listing a time does not reserve it. set_time puts the service in the cart at one of them.',
       inputSchema: toolInput({ product_id: productId }),
       outputSchema: results.timesResult,

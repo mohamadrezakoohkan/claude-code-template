@@ -1,0 +1,375 @@
+[
+  {
+    "id": "lab-stock-list-template",
+    "name": "Lab stock list template",
+    "description": "A form to count what a laboratory has and to see what to order, with 5 filled-in examples. It is a text to fill in, not a program. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 290,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Lab stock software" },
+      { "name": "Also called", "value": "Inventory form, reorder sheet" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 450 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "chemical-list-template",
+    "name": "Chemical list template",
+    "description": "A form that notes the place, the amount, the danger and the date of each chemical you keep. It is a text to fill in, not a program. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 290,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Chemical inventory software" },
+      { "name": "Also called", "value": "Substance register, hazard record" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 450 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "equipment-log-template",
+    "name": "Equipment log template",
+    "description": "A form for one device that keeps its use, its checks and its repairs together. It is a text to fill in, not a program. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 290,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Equipment records software" },
+      { "name": "Also called", "value": "Device record, maintenance sheet" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 450 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "chromatography-run-log-template",
+    "name": "Chromatography run log template",
+    "description": "A form for chromatography, which is splitting a mixture into its parts: the settings and results of each run. It is a text, not a program. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 290,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Chromatography software" },
+      { "name": "Also called", "value": "HPLC record, injection list" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 400 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "instrument-settings-sheet-template",
+    "name": "Instrument settings sheet template",
+    "description": "A form that lists what to write down, so that you can repeat a measurement in the same way. It is a text to fill in, not a program. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 290,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Instrument software" },
+      { "name": "Also called", "value": "Measurement record, parameter list" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 400 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "assay-curve-worksheet",
+    "name": "Assay curve worksheet",
+    "description": "A worksheet that takes you by hand from the readings of a colour test to a result, with made-up numbers. It is a text, not a program. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 490,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Assay analysis software" },
+      { "name": "Also called", "value": "Standard curve, ELISA calculation" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 800 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "monthly-lab-figures-template",
+    "name": "Monthly lab figures template",
+    "description": "A form with 10 figures to follow in a laboratory each month, and how to count each one. It is a text to fill in, not a live screen. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 290,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Lab data dashboards" },
+      { "name": "Also called", "value": "Dashboard, KPI report" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 500 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "dna-from-fruit-protocol",
+    "name": "DNA from fruit protocol",
+    "description": "Steps to take DNA out of a strawberry with salt, washing-up liquid and cold alcohol, and to see it with your own eyes. For a kitchen or a classroom. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 390,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Lab protocols" },
+      { "name": "Also called", "value": "DNA extraction, strawberry DNA" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 600 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "application-note-hardness-of-tap-water",
+    "name": "Application note: hardness of tap water",
+    "description": "An example of a short report on measuring the lime in tap water with test strips. Its numbers are made up, to show how to write down your own. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 390,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Application notes" },
+      { "name": "Also called", "value": "Limescale test, test strip report" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 800 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "three-paper-chromatography-methods",
+    "name": "Three paper chromatography methods",
+    "description": "Three experiments in chromatography, splitting a mixture into its parts: the colours of ink, leaves and sweets. For a kitchen or a classroom. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 490,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Chromatography method library" },
+      { "name": "Also called", "value": "Ink separation, candy experiment" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 900 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "lab-glove-choice-guide",
+    "name": "Lab glove choice guide",
+    "description": "A guide to which glove material fits which work, and how to find your size. Use it before you buy, together with the safety sheet of your chemical. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 490,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Product choice guides" },
+      { "name": "Also called", "value": "Hand protection" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 800 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "article-how-cell-counters-work",
+    "name": "Article: how cell counters work",
+    "description": "An article on how a machine counts cells that are too small to see, and why it is sometimes wrong. You need no knowledge of biology to read it. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 390,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Science articles" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 900 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "e-book-laboratory-basics",
+    "name": "E-book: laboratory basics",
+    "description": "An e-book of 8 short chapters on how people measure, mix and write things down in a laboratory. Use it to prepare for your first day there. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 990,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "E-books" },
+      { "name": "Also called", "value": "Beginner's guide" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 2500 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "webinar-script-gene-editing-basics",
+    "name": "Webinar script: gene editing basics",
+    "description": "The spoken text of a talk on gene editing, which is changing DNA at a chosen place: how it works and where it stops. It is the text, not the video. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 590,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Webinars" },
+      { "name": "Also called", "value": "CRISPR, genome editing" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 1500 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "video-script-how-to-use-a-pipette",
+    "name": "Video script: how to use a pipette",
+    "description": "A script on using a pipette, a tool that moves tiny amounts of liquid: what to see and what to say in each scene. It is the text, not the video. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 390,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Video lessons" },
+      { "name": "Also called", "value": "Micropipette, pipetting" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 800 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "poster-text-sequencing-in-six-steps",
+    "name": "Poster text: sequencing in six steps",
+    "description": "The words for a poster on sequencing, which is reading the letters of DNA or RNA in order. It has no pictures: you draw them yourself. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 290,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Posters and infographics" },
+      { "name": "Also called", "value": "NGS" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 300 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "text-course-lab-safety-in-five-lessons",
+    "name": "Text course: lab safety in five lessons",
+    "description": "Five short lessons on avoiding accidents in a laboratory, with questions and answers. It is only text: no video, no teacher and no certificate. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 890,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Online courses" },
+      { "name": "Also called", "value": "Accident prevention" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 2000 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "how-to-read-a-safety-data-sheet",
+    "name": "How to read a safety data sheet",
+    "description": "A guide to the 16 sections of the safety sheet that comes with a chemical, and where to look first in an emergency. It holds no sheet of a chemical. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 490,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Safety data sheets" },
+      { "name": "Also called", "value": "SDS, MSDS" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 900 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "certificate-of-analysis-template",
+    "name": "Certificate of analysis template",
+    "description": "An empty form to write down how one batch of a product was tested, and with what result. It proves nothing until you fill in your own results. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 290,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Certificates and quality records" },
+      { "name": "Also called", "value": "CoA, batch test report" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 400 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "lab-units-and-conversions",
+    "name": "Lab units and conversions",
+    "description": "A list of units for volume, weight, length and temperature, and how to change one into another. Use it to check your sums in a laboratory. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 290,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Reference tables" },
+      { "name": "Also called", "value": "Metric system, SI prefixes" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 600 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "new-lab-checklist",
+    "name": "New lab checklist",
+    "description": "A list of what to arrange for a new laboratory, from the empty room to the first working day. Use it to see what still has to be done. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 390,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Lab planning files" },
+      { "name": "Also called", "value": "Laboratory setup, start-up list" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 700 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  },
+  {
+    "id": "structure-codes-of-20-molecules",
+    "name": "Structure codes of 20 molecules",
+    "description": "A list with the name, the formula and the text code of water, sugar, caffeine and 17 others. A chemistry program turns each code into a drawing. A digital product: a plain text file (.txt) in English that you receive after paying.",
+    "type": "digital",
+    "price_euro_cents": 390,
+    "stock": null,
+    "place": null,
+    "facts": [
+      { "name": "Group", "value": "Chemical structure files" },
+      { "name": "Also called", "value": "SMILES" },
+      { "name": "Format", "value": "Plain text (.txt)" },
+      { "name": "Length", "value": "About 500 words" },
+      { "name": "Language", "value": "English" }
+    ],
+    "warnings": []
+  }
+]
