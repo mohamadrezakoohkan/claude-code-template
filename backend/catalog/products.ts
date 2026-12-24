@@ -11,11 +11,16 @@ export type Product = {
   price_euro_cents: number;
   /** How many are left. null for a digital product or a service, which have no stock. */
   stock: number | null;
+  /** What a buyer must know before buying it. null for most products. */
+  warning: string | null;
 };
+
+/** Something to compare products by, such as { name: 'Size', value: 'A5: 14.8 by 21 cm' }. */
+export type Fact = { name: string; value: string };
 
 type OrderedProduct = { product_id: string; type: ProductType; quantity: number };
 
-const productColumns = 'id AS product_id, name, description, type, price_euro_cents, stock';
+const productColumns = 'id AS product_id, name, description, type, price_euro_cents, stock, warning';
 
 export async function findProducts(db: Pool): Promise<Product[]> {
   const products = await db.query<Product>(`SELECT ${productColumns} FROM products WHERE is_for_sale ORDER BY name`);
@@ -29,6 +34,19 @@ export async function findProduct(db: Pool | PoolClient, productId: string): Pro
     throw new BuyerError('The shop does not have this product.', 'Call find_products to see the product_id of every product.');
   }
   return products.rows[0];
+}
+
+/** Finds a product that a buyer wants to know more about, with its facts. Refuses one that is no longer for sale. */
+export async function findProductWithFacts(db: Pool, productId: string): Promise<Product & { facts: Fact[] }> {
+  const product = await findProduct(db, productId);
+  const forSale = await db.query<{ facts: Fact[] }>('SELECT facts FROM products WHERE id = $1 AND is_for_sale', [productId]);
+  if (!forSale.rows[0]) {
+    throw new BuyerError(
+      `"${product.name}" is no longer for sale. If your cart already holds it, you can still buy it.`,
+      'Call find_products to see what is for sale.',
+    );
+  }
+  return { ...product, facts: forSale.rows[0].facts };
 }
 
 /** Refuses when the shop has fewer of a product than ordered, and names every such product. */
@@ -59,7 +77,7 @@ export async function takeStock(transaction: PoolClient, ordered: OrderedProduct
 /**
  * Makes other payments for these products wait until this transaction ends. Every payment locks its physical
  * products first and then its services, each group in the order of the ids. Otherwise two payments could each
- * hold a product that the other one is waiting for.
+ * hold a product that the other one is waiting for. addSampleProducts() in database/ keeps to this order too.
  */
 export async function lockProducts(transaction: PoolClient, productIds: string[]): Promise<void> {
   for (const productId of productIds.toSorted()) {

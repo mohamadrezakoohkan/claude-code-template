@@ -124,11 +124,13 @@ test('a buyer gets a physical product, from find to receive', async (t) => {
   const paidOrder = await shop.call<OrderResult>('pay_order', paymentFor(order));
   assert.equal(paidOrder.status, 'paid');
   assert.equal(paidOrder.items[0]!.status, 'on_its_way');
-  assert.match(paidOrder.items[0]!.next_action, /ready_in_seconds.*collect_parcel/);
+  assert.match(paidOrder.items[0]!.next_action, /ready_in_seconds.*collect_parcel once the buyer picks it up/);
   assert.deepEqual(paidOrder.downloads, []);
   assert.equal(await stockOf(shop, notebookId), 23);
 
-  assert.ok((await shop.callAndFail('collect_parcel', { purchase_code })).includes(paidOrder.parcel!.ready_at_label));
+  const refusal = await shop.callAndFail('collect_parcel', { purchase_code });
+  assert.ok(refusal.includes(paidOrder.parcel!.ready_at_label));
+  assert.match(refusal, /tell the buyer that it is ready\. Call collect_parcel again only when the buyer picks the parcel up\.$/);
 
   // Nothing runs in between: the status is different only because it is later.
   await letTimePass(shop, 60);
@@ -277,6 +279,7 @@ test('every tool refuses a field it does not know, and names the fields it does 
   const { purchase_code } = order;
   const correctInput: Record<string, Record<string, unknown>> = {
     set_quantity: { purchase_code, product_id: ebookId, quantity: 0 },
+    get_product: { product_id: ebookId },
     find_times: { product_id: classId },
     set_time: { purchase_code, product_id: classId, start: '2027-01-04T15:00:00+01:00' },
     get_cart: { purchase_code },
@@ -374,17 +377,17 @@ test('the tools explain themselves to a buyer who has no other help', async (t) 
   }
   assert.deepEqual(
     tools.filter((tool) => tool.annotations?.readOnlyHint).map((tool) => tool.name),
-    ['find_products', 'find_times', 'get_cart', 'get_order', 'track_order', 'get_file', 'get_purchases'],
+    ['find_products', 'get_product', 'find_times', 'get_cart', 'get_order', 'track_order', 'get_file', 'get_purchases'],
   );
   assert.deepEqual(tools.filter((tool) => tool.annotations?.destructiveHint).map((tool) => tool.name), ['replace_words', 'replace_code']);
 
   // Each result names the tool that comes next.
   const { next_step: afterFind } = await shop.call<{ next_step: string }>('find_products');
-  assert.match(afterFind, /create_cart.*set_quantity/);
+  assert.match(afterFind, /create_cart.*set_quantity.*get_product/);
   const emptyCart = await shop.call<CartResult>('create_cart');
   assert.match(emptyCart.next_step, /Save the purchase_code.*without an account it cannot be recovered.*set_quantity/);
   const cart = await fillCart(shop, { [ebookId]: 1, [notebookId]: 1 });
-  assert.match(cart.next_step, /checkout.*pickup_point_id from pickup_points/);
+  assert.match(cart.next_step, /^Let the buyer choose one of the pickup_points\. Then call checkout .* its pickup_point_id/);
   const order = await placeOrder(shop, { [ebookId]: 1, [notebookId]: 1 });
   assert.match(order.next_step, /pay_order/);
   for (const item of order.items) assert.match(item.next_action, /pay_order/);
@@ -414,14 +417,26 @@ test('the tools explain themselves to a buyer who has no other help', async (t) 
   assert.match(describedIn('replace_code'), /Only when the buyer asks/);
   assert.match(describedIn('replace_code'), /somebody else may know the words too, call replace_words first: the words show the new code/);
 
-  // A buyer hears the terms before the cart is filled, and the total before paying.
-  assert.match(instructions, /Before filling the cart, tell the buyer: Tax and delivery.*\nBefore paying, tell the buyer the total\./);
+  // A buyer hears the terms and any warning before the cart is filled, what matters about the code once there is one,
+  // and the total before paying.
+  assert.match(
+    instructions,
+    /Before filling the cart, tell the buyer: Tax and delivery.*cannot be cancelled once it is paid\. If a product has a warning, tell the buyer that too\.\nAs soon as there is a purchase_code, tell the buyer: Without an account.*\nBefore paying, tell the buyer the total and every notice of the order\./,
+  );
+  assert.match(describedIn('find_products'), /any warning/);
+  assert.match(describedIn('pay_order'), /Tell the buyer first the total and every notice of the order/);
 
   // What a buyer must know before paying is in every place they may look at first.
-  const payOrder = tools.find((tool) => tool.name === 'pay_order');
-  for (const text of [instructions, payOrder?.description, order.notices.join(' ')]) {
-    assert.match(text ?? '', /Tax and delivery are included.*cannot be cancelled.*Without an account, a lost purchase code cannot be recovered/);
+  for (const text of [instructions, describedIn('pay_order'), order.notices.join(' ')]) {
+    assert.match(text, /Tax and delivery are included.*cannot be cancelled.*Without an account, a lost purchase code cannot be recovered/s);
   }
+
+  // An agent never decides for the buyer where the parcel goes, nor that it was picked up.
+  assert.match(instructions, /let the buyer choose a pickup point first/);
+  assert.match(await shop.callAndFail('checkout', { purchase_code: cart.purchase_code }), /let the buyer choose one/);
+  assert.match(instructions, /collect_parcel stands for the buyer picking it up: call it only then/);
+  const { next_action: whenReady } = paidOrder.items.find(({ product_id }) => product_id === notebookId)!;
+  assert.match(whenReady, /^Tell the buyer that the parcel is ready.*Call collect_parcel once the buyer picks it up/);
 });
 
 test('the tool listing says what a buyer could misunderstand, and leaves out what only costs reading time', async (t) => {

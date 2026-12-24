@@ -56,7 +56,7 @@ export async function collectParcel(db: Pool, purchaseCode: string, secondsUntil
   if (parcel.status === 'on_its_way') {
     throw new BuyerError(
       `The parcel is still on its way. Seconds until it is ready: ${parcel.ready_in_seconds} (${labelOfMoment(parcel.ready_at)}).`,
-      'Wait that long, then call collect_parcel again.',
+      'Wait that long, then tell the buyer that it is ready. Call collect_parcel again only when the buyer picks the parcel up.',
     );
   }
   await db.query(

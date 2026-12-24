@@ -1,6 +1,9 @@
 /** The one time zone of the shop. Opening hours are in this zone, and so is every time a buyer sees. */
 export const shopTimeZone = 'Europe/Madrid';
 
+/** The same zone in words: "Madrid time". */
+export const shopTimeInWords = `${shopTimeZone.split('/').at(-1)!.replaceAll('_', ' ')} time`;
+
 /** Tells what time it is now. Tests pass their own to the connector. */
 export type Clock = () => Date;
 
@@ -63,7 +66,6 @@ export function labelOfDay(moment: Date): string {
 }
 
 function zoneOf(moment: Date): string {
-  const city = shopTimeZone.split('/').at(-1)!.replaceAll('_', ' ');
   const offset = partsOf(wordFormat, moment).timeZoneName!.replace('GMT', 'UTC'); // from "GMT+1"
-  return `${city} time (${offset})`;
+  return `${shopTimeInWords} (${offset})`;
 }

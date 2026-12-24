@@ -5,27 +5,67 @@ import { inTransaction } from '../database/connection.ts';
 import { addSampleProducts } from '../database/sample-products.ts';
 import { applyTableDefinitions } from '../database/tables.ts';
 import {
+  classId,
   createEmptyDatabase,
+  ebookId,
   mugId,
+  notebookId,
   openTestShop,
+  type OrderResult,
+  paymentFor,
+  placeOrder,
   placePaidOrder,
+  stockOf,
   undoWhenTestEnds,
   waitForBlockedRequests,
+  whileLocked,
 } from './test-shop.ts';
 
-test('starting the shop again keeps every order, price and stock', async (t) => {
+test('starting the shop again brings the texts of today, and keeps every order, price, stock, file and place', async (t) => {
   const shop = await openTestShop(t, { secondsUntilReady: 0 });
+  const readAll = async (table: string) => (await shop.db.query(`SELECT * FROM ${table} ORDER BY 1`)).rows;
+  const productsOfToday = await readAll('products');
+  await shop.db.query(`
+    UPDATE products SET price_euro_cents = 990, name = 'Old name', description = 'Old', facts = '[]', warning = 'Old';
+    UPDATE products SET is_for_sale = false WHERE id = 'e-book';
+    UPDATE services SET place = 'Another place';
+    UPDATE digital_files SET content = 'Another file';
+  `);
   const paidOrder = await placePaidOrder(shop, { [mugId]: 1 });
-  await shop.db.query(`UPDATE products SET price_euro_cents = 990, name = 'New name', description = 'New'`);
-  const allProducts = async () => (await shop.db.query('SELECT * FROM products ORDER BY id')).rows;
-  const productsBefore = await allProducts();
-  assert.equal(productsBefore.find((product) => product.id === mugId).stock, 0);
+  const [servicesBefore, filesBefore] = [await readAll('services'), await readAll('digital_files')];
 
   await applyTableDefinitions(shop.db);
   await addSampleProducts(shop.db);
 
-  assert.deepEqual(await allProducts(), productsBefore);
+  assert.deepEqual(
+    await readAll('products'),
+    productsOfToday.map((product) => ({
+      ...product,
+      price_euro_cents: 990,
+      stock: product.id === mugId ? 0 : product.stock,
+      is_for_sale: product.id !== ebookId,
+    })),
+  );
+  assert.deepEqual([await readAll('services'), await readAll('digital_files')], [servicesBefore, filesBefore]);
+  assert.equal(paidOrder.items[0]!.product_name, 'Old name');
   assert.deepEqual(await shop.call('get_order', { purchase_code: paidOrder.purchase_code }), paidOrder);
+});
+
+test('a shop that starts during a payment waits for it, and never blocks it', async (t) => {
+  const shop = await openTestShop(t);
+  const order = await placeOrder(shop, { [mugId]: 1, [notebookId]: 1, [classId]: '2027-01-04T15:00:00+01:00' });
+
+  // Both want the mug first. If the start took the class before that, each would wait for a product the other one has.
+  const work = await whileLocked(shop.db, { table: 'products', id: mugId }, async () => {
+    const payment = shop.attempt<OrderResult>('pay_order', paymentFor(order));
+    await waitForBlockedRequests(shop.db, 1);
+    const start = addSampleProducts(shop.db);
+    await waitForBlockedRequests(shop.db, 2);
+    return { payment, start };
+  });
+  assert.equal((await work.payment).result?.status, 'paid');
+  await work.start;
+  assert.deepEqual([await stockOf(shop, mugId), await stockOf(shop, notebookId)], [0, 24]);
 });
 
 test('two shops that start at once on a new database both start', async (t) => {

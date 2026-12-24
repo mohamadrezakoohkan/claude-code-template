@@ -7,10 +7,11 @@ import { createContext, runInContext } from 'node:vm';
 type Handler = (event: { target: PagePart; detail?: number; key?: string; preventDefault: () => void }) => void;
 
 /** One element, or one piece of text, of the page. */
-class PagePart {
+export class PagePart {
   nodeName: string;
   data = '';
   hidden = false;
+  isScrolledTo = false;
   parent: PagePart | null = null;
   childNodes: PagePart[] = [];
   onclick?: Handler;
@@ -29,6 +30,9 @@ class PagePart {
   }
 
   get id() { return this.getAttribute('id') ?? ''; }
+  /** Where it is on the screen. There is no layout here, so a test that needs one says it, for any part with this id. */
+  get place() { return this.page.places.get(this.id) ?? { top: 0, bottom: 0 }; }
+  set place(place) { this.page.places.set(this.id, place); }
   get value() { return this.typedValue ?? this.getAttribute('value') ?? ''; }
   set value(value) { this.typedValue = value; }
   get checked() { return this.isChecked ?? this.hasAttribute('checked'); }
@@ -70,12 +74,14 @@ class PagePart {
   }
   querySelector(tag: string) { return this.find((part) => part.nodeName === tag.toUpperCase()); }
   focus() { this.page.activeElement = this; }
-  scrollIntoView() {}
+  getBoundingClientRect() { return this.place; }
+  scrollIntoView() { this.isScrolledTo = true; }
 }
 
 class PageDocument {
   body = new PagePart(this, 'BODY');
   activeElement = this.body;
+  places = new Map<string, { top: number; bottom: number }>();
   createElement(tag: string) { return new PagePart(this, tag.toUpperCase()); }
   createElementNS(_namespace: string, tag: string) { return new PagePart(this, tag); }
   createText(text: string) { return Object.assign(new PagePart(this, '#text'), { data: text }); }
@@ -144,9 +150,9 @@ export type CallTool = (server: string, tool: string, input: unknown) => Promise
 /**
  * Opens the page, as if the browser remembered these codes, and waits until it shows something. In place of the codes it
  * takes a browser, which can have more tabs. The Claude app gives "hot" to a page that it reloads, with what the page
- * wanted to keep.
+ * wanted to keep. Without waitsForShop the page is still loading, for a test that holds back the first answers.
  */
-export async function openPage(html: string, callTool: CallTool, remembered: Remembered | Browser = {}, hot?: object) {
+export async function openPage(html: string, callTool: CallTool, remembered: Remembered | Browser = {}, hot?: object, waitsForShop = true) {
   const document = new PageDocument();
   const [shell, script] = html.split('<script>') as [string, string];
   for (const [, tag, id] of shell.matchAll(/<(\w+)[^>]* id="([^"]+)"/g)) {
@@ -185,6 +191,7 @@ export async function openPage(html: string, callTool: CallTool, remembered: Rem
     setTimeout: startTimer,
     clearTimeout: stopTimer,
     scrollTo: () => {},
+    innerHeight: 800,
     navigator: { clipboard: { writeText: async () => {} } },
     console,
   });
@@ -232,7 +239,7 @@ export async function openPage(html: string, callTool: CallTool, remembered: Rem
     }
   }
 
-  await settle();
+  if (waitsForShop) await settle();
   return {
     document,
     part,

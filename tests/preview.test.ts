@@ -35,6 +35,9 @@ test('the shop works on the database of the preview: a mixed purchase, refusals 
   const readStockAndPayments = async () =>
     (await db.query('SELECT stock, (SELECT count(*) FROM payments) AS payments FROM products WHERE id = $1', [notebookId])).rows[0];
 
+  const { facts } = await shop.call<{ facts: { name: string }[] }>('get_product', { product_id: ebookId });
+  assert.deepEqual(facts.map(({ name }) => name), ['Format', 'Length', 'Language']);
+
   const everyType = { [ebookId]: 1, [notebookId]: 2, [classId]: classStart };
   const order = await placeOrder(shop, everyType);
   const tooLate = await placeOrder(shop, everyType);

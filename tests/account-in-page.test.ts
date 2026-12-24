@@ -164,6 +164,26 @@ test('the first words are shown once they open every purchase of the browser, an
   }
 });
 
+test('leaving the words while the shop cannot be reached leads to the card that says why, and "Try again" to the purchase', async (t) => {
+  const shop = await openTestShop(t);
+  const { purchase_code: code } = await placePaidOrder(shop);
+  for (const choice of ['words-saved', 'no-words']) {
+    const screen = await openShopPage(t, shop, new Browser({ code, earlierCodes: [] }));
+    await screen.press('get-words');
+    const reasons = ['find_products', 'get_order', 'get_cart', 'get_purchases'].map((tool) => [tool, { code: 'server_not_connected' }]);
+    const reopened = await openShopPage(t, shop, screen.browser, Object.fromEntries(reasons));
+    assert.equal(wordsOn(reopened), wordsOn(screen));
+    assert.match(reopened.part('problem').textContent, /The shop is not connected/);
+    await reopened.press(choice); // the page does not know yet what the purchase holds, so it has nothing else to show
+    assert.equal(reopened.has('account-words'), false);
+    assert.equal(reopened.document.activeElement.id, 'problem-title');
+    for (const tool of Object.keys(reopened.errors)) delete reopened.errors[tool];
+    await reopened.press('try-again');
+    assert.match(titleOf(reopened), /Your order is paid/);
+    assert.equal(reopened.has('problem'), false);
+  }
+});
+
 test('without an answer of the shop there are no first words, and pressing again gives them', async (t) => {
   const shop = await openTestShop(t);
   const { purchase_code } = await placePaidOrder(shop);

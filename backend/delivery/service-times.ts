@@ -1,13 +1,17 @@
 import type { Pool, PoolClient } from 'pg';
 import { BuyerError } from '../buyer-error.ts';
 import { findProduct, lockProducts, type Product } from '../catalog/products.ts';
-import { type Clock, labelOfDay, labelOfPeriod, offsetAt, shopTimeZone, toShopTime } from './shop-time.ts';
+import { type Clock, labelOfDay, labelOfPeriod, offsetAt, shopTimeInWords, shopTimeZone, toShopTime } from './shop-time.ts';
 
 // Every service can be booked Monday to Friday, at these hours of the shop's clock.
 const startHours = [10, 11, 12, 13, 14, 15];
 const minutesPerService = 60;
 /** How many days a buyer can choose from. Today is the first one. */
 const daysToChooseFrom = 14;
+
+/** "Monday to Friday between 10:00 and 16:00, Madrid time": from the first start to the end of the last service. */
+export const openingHoursInWords =
+  `Monday to Friday between ${startHours[0]}:00 and ${startHours.at(-1)! + minutesPerService / 60}:00, ${shopTimeInWords}`;
 
 export type ServiceTime = { start: string; time_zone: string; label: string };
 
@@ -29,7 +33,6 @@ export function endOfTime(start: Date): Date {
 export async function findFreeTimes(db: Pool, productId: string, now: Clock) {
   const product = await findProduct(db, productId);
   refuseOtherProducts(product);
-  const services = await db.query<{ place: string }>('SELECT place FROM services WHERE product_id = $1', [productId]);
   const booked = await db.query<{ service_start: Date }>(
     'SELECT service_start FROM booked_times WHERE product_id = $1',
     [productId],
@@ -38,12 +41,18 @@ export async function findFreeTimes(db: Pool, productId: string, now: Clock) {
   const moment = now(); // once, so that the times and the last day always belong together
   return {
     product_name: product.name,
-    place: services.rows[0]!.place,
+    place: await findPlace(db, productId),
     times: startsToChooseFrom(moment)
       .filter((start) => !bookedStarts.has(start.getTime()))
       .map(describeTime),
     last_day_shown: labelOfDay(daysToShow(moment).at(-1)!),
   };
+}
+
+/** Where the buyer of this service goes. */
+export async function findPlace(db: Pool, serviceId: string): Promise<string> {
+  const services = await db.query<{ place: string }>('SELECT place FROM services WHERE product_id = $1', [serviceId]);
+  return services.rows[0]!.place;
 }
 
 /** Every day a buyer can choose from, weekends included, as noon in UTC on that day. */

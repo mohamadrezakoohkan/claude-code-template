@@ -14,10 +14,11 @@ const pgliteFolder = new URL('./', import.meta.resolve('@electric-sql/pglite'));
 /** Everything the page has to say or do differently in the preview, as [what the page has, what the preview has]. */
 const pageChanges = [
   ['<title>Online Shop</title>', '<title>Online Shop preview</title>'],
-  // The note grows while the preview starts. It wraps then, and the navigation beside it keeps its width.
+  // The note grows while the preview starts. It wraps then, and the navigation beside it keeps its width. Where even the
+  // longest word of the note does not fit between the two, the navigation goes below them.
   [
     '<div id="shop-name"></div>\n    <nav id="navigation"',
-    '<div id="shop-name" style="flex-shrink: 0"></div>\n    <span id="preview-note" class="caption" style="flex: 1">Preview</span>\n    <nav id="navigation" style="flex-shrink: 0"',
+    '<div id="shop-name" style="flex-shrink: 0"></div>\n    <span id="preview-note" class="caption" style="flex: 1; min-width: min-content">Preview</span>\n    <nav id="navigation" style="flex-shrink: 0"',
   ],
   // "Try again" comes here again when preview.js did not load. A browser may remember that an address failed, so each
   // try has another one. The server never sees what is after the #.

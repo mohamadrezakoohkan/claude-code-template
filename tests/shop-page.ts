@@ -35,7 +35,8 @@ export async function useMcp(url: string, search = ''): Promise<Mcp | null> {
 /**
  * Opens the page on this shop. A test can hold back the answers of a tool, replace them by an error, or let something
  * else happen in the shop just before a call arrives. It also sees every call of the page. With holdsFirstRead, the
- * products that the page asks for when it opens stay back until firstRead.release().
+ * products that the page asks for when it opens stay back until firstRead.release(). "hot" is what a page gets that the
+ * Claude app reloads.
  */
 export async function openShopPage(
   t: TestContext,
@@ -43,6 +44,7 @@ export async function openShopPage(
   remembered?: { code: string | null; earlierCodes: string[] } | Browser,
   errors: Record<string, object> = {},
   holdsFirstRead = false,
+  hot?: object,
 ) {
   const mcp = await useMcp(await openStandIn(t, shop));
   const errorsAfterHold: Record<string, object> = {};
@@ -70,6 +72,7 @@ export async function openShopPage(
       }
     },
     remembered,
+    hot,
   );
   if (holdsFirstRead) {
     await firstRead.arrived;

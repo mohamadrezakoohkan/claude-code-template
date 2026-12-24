@@ -7,8 +7,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!--
   This page holds no shop rules. It shows what the shop answers, and calls the tools of the shop for everything
-  else. Prices, totals, stock, times, refusals and notices all come from backend/connector/. One exception: the terms
-  on the landing page are written here, because it has to work before the shop answers.
+  else. Prices, totals, stock, facts, warnings, times, refusals and notices all come from backend/connector/. One
+  exception: the terms on the landing page are written here, because it has to work before the shop answers.
   How it looks and behaves is described in DESIGN.md, beside this file.
 -->
 <style>
@@ -66,7 +66,7 @@
   * { box-sizing: border-box; min-width: 0; }
   html { scroll-padding-block: var(--space-16) 96px; } /* the cart bar never covers what has the focus */
   body { display: flex; flex-direction: column; min-height: 100vh; margin: 0; background: var(--page); color: var(--text); font: var(--body); }
-  h1, h2, h3, p, ul, ol, fieldset, legend { margin: 0; padding: 0; }
+  h1, h2, h3, p, ul, ol, dl, dd, fieldset, legend { margin: 0; padding: 0; }
   ul { list-style: none; }
   fieldset { border: 0; }
   h1, h2, h3 { text-wrap: balance; }
@@ -75,7 +75,7 @@
   h3, .small-heading { font: var(--emphasized); }
   strong { font-weight: 600; }
   /* Under 70 characters in a line: 1ch is the width of a 0, and most letters are narrower. */
-  p, li, h1, h2, h3, .message > span { max-width: 48ch; overflow-wrap: break-word; }
+  p, li, dt, dd, h1, h2, h3, .message > span { max-width: 48ch; overflow-wrap: break-word; }
   [hidden] { display: none !important; }
   :focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
   [tabindex='-1']:focus { outline: none; } /* only read aloud, never pressed */
@@ -145,9 +145,16 @@
   .product { display: grid; grid-template-rows: auto 1fr; padding: 0; overflow: hidden; max-width: none; }
   .product > .drawing { width: 100%; height: 200px; padding: var(--space-8); }
   /* The description takes the space that is left, so the actions in a row of products stand level. */
-  .product-text { display: grid; grid-template-rows: auto 1fr auto; gap: var(--space-16); padding: var(--space-24); }
+  .product-text { display: grid; grid-template-rows: auto 1fr auto; gap: var(--space-16); padding: var(--space-24); container-type: inline-size; }
   .name-and-price { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-16); }
   .name-and-price > :last-child { flex: none; }
+  .facts { display: grid; grid-template-columns: fit-content(40%) 1fr; gap: var(--space-4) var(--space-16); }
+  .facts > dt { font: var(--emphasized); }
+  /* Where enlarged text leaves no room for two columns, a value stands below its name. Otherwise the names would break. */
+  @container (max-width: 12.5em) {
+    .facts { grid-template-columns: 1fr; }
+    .facts > dd + dt { margin-top: var(--space-8); }
+  }
   .items > li { max-width: none; padding-block: var(--space-24); border-top: 1px solid var(--border); }
   .items > li:first-child { padding-top: 0; border-top: 0; }
   .items > li:last-child { padding-bottom: 0; }
@@ -366,7 +373,7 @@ const server = 'host:online-shop';
 
 /** Everything the page knows. Only the shop decides what is in products, times and the purchase. */
 const state = {
-  view: 'waiting', // or landing, products, track, purchases, words, agent, times, cart, payment, receive
+  view: 'waiting', // or landing, products, product, track, purchases, words, agent, times, cart, payment, receive
   purchase: emptyPurchase(),
   account: null, // the account of this browser, as this tab last saw it. "The account" below says what is in it
   list: null, // the purchases in the account, until the shop has given them
@@ -376,6 +383,10 @@ const state = {
   productReads: 0, // how often the page has asked for the products
   productsFromRead: 0, // which of those reads gave the products above
   productType: 'everything', // or physical, digital, service: the door whose products are shown
+  productId: null, // of the product whose page is open, or was open last
+  product: null, // that product in full, until the shop has given it, and when the shop refuses it
+  productRefusal: null, // why the shop refuses it
+  productRead: null, // the newest question for that product
   times: null,
   viewBeforeTimes: null,
   tracked: null, // the order that was found with a payment ID. It has nothing to do with the purchase
@@ -441,7 +452,7 @@ function closeForGood(error) {
   // An answer that came in just before this may still be on its way to the screen. The timer lets it finish first.
   setTimeout(() => {
     Object.assign(state, { view: 'waiting', purchase: emptyPurchase(), times: null, tracked: null, typed: {}, busyButton: null, focusNext: [] });
-    Object.assign(state, { account: null, list: null, listRead: null, listProblem: null });
+    Object.assign(state, { productId: null, product: null, productRefusal: null, account: null, list: null, listRead: null, listProblem: null });
     forgetPerson();
     showProblem(error);
     render();
@@ -559,13 +570,18 @@ async function run(buttonId, work, place = buttonId) {
   else state.problem = null; // the shop answers, so it can be reached
   state.busyButton = null;
   noticeAccount(); // another tab may have signed in or out while this button was busy
+  const endsAtCard = state.problem !== null && state.message === null;
+  // The card that stood there already counts as a new one, so the page shows it again. "Try again" is on the card itself.
+  if (endsAtCard && buttonId !== 'try-again') shown.problem = null;
+  const wasOnScreen = isOnScreen(buttonId); // a buyer who scrolled away while the shop was answering stays there
   render();
+  if (wasOnScreen && !endsAtCard) keepInView([buttonId, ...state.focusNext]);
 }
 
 /**
- * Does work that no button waits for, so the buyer goes on meanwhile. That it fails is only shown when products or the
- * list of the account are missing, and when nothing newer tells how the shop is: later work without a button, or a
- * button that got an answer.
+ * Does work that no button waits for, so the buyer goes on meanwhile. That it fails is only shown when products, the
+ * product that is open or the list of the account are missing, and when nothing newer tells how the shop is: later work
+ * without a button, or a button that got an answer.
  */
 async function runByItself(work) {
   state.workByItself = work;
@@ -579,7 +595,7 @@ async function runByItself(work) {
     if (error instanceof Error) console.error(error); // a mistake in this page
     const isListMissing = state.view === 'purchases' && isSignedIn() && state.list === null;
     const isNewest = state.workByItself === work;
-    if (state.view === 'waiting' || (isNewest && (state.products === null || isListMissing))) showProblem(error, true);
+    if (state.view === 'waiting' || (isNewest && (state.products === null || isProductMissing() || isListMissing))) showProblem(error, true);
     // The next click shows what is wrong. The rest of the error stays out of the console, because it may hold the words.
     else console.warn('What is on screen may be out of date:', error.code, error.message);
   }
@@ -623,9 +639,34 @@ async function readProducts() {
   if (thisRead > state.productsFromRead) Object.assign(state, { products, productsFromRead: thisRead });
 }
 
+/** Reads one product in full, as it is now. Only the answer to the newest question counts. */
+async function readProduct(productId) {
+  const thisRead = {};
+  state.productRead = thisRead;
+  let product = null;
+  let productRefusal = null;
+  try {
+    product = await read('get_product', { product_id: productId });
+  } catch (error) {
+    if (refusalIn(error) === undefined) throw error;
+    productRefusal = refusalIn(error);
+  }
+  if (state.productRead === thisRead) Object.assign(state, { productId, product, productRefusal });
+}
+
+/** Whether the page of a product is open, also while the buyer chooses a time for it. */
+function isProductOpen() {
+  return state.view === 'product' || (state.view === 'times' && state.viewBeforeTimes === 'product');
+}
+
+/** Whether the page of a product is on screen without anything of the shop to show. */
+function isProductMissing() {
+  return state.view === 'product' && state.product === null && state.productRefusal === null;
+}
+
 /**
- * Reads the products, the purchase and any times on screen again. When the purchase does not fit in this view any
- * more, it shows the view where it does.
+ * Reads the products, the purchase and any product or times on screen again. When the purchase does not fit in this
+ * view any more, it shows the view where it does.
  */
 async function readAgain() {
   const { purchase } = state;
@@ -639,6 +680,7 @@ async function readAgain() {
     }
   }
   await readProducts();
+  if (isProductOpen()) await readProduct(state.productId);
   if (code) takePurchase(purchase, await readPurchase(code));
   state.problem = null; // the shop answers, so it can be reached
   if (state.purchase !== purchase && state.view !== 'waiting') return;
@@ -696,6 +738,7 @@ function fits(view) {
   if (order?.status === 'paid') return view === 'receive';
   if (view === 'payment') return order !== null && !order.cart_has_changed;
   if (view === 'times') return state.times !== null;
+  if (view === 'product') return state.productId !== null;
   return ['landing', 'products', 'track', 'purchases', 'agent', 'cart'].includes(view);
 }
 
@@ -796,6 +839,12 @@ async function setQuantity(productId, quantity) {
   state.focusNext = quantity === 0 ? [`set-${productId}`, `times-${productId}`] : [`in-cart-${productId}`];
   const item = itemInCart(productId);
   announce(item ? `${item.product_name} is in the cart.` : 'It is not in the cart any more.');
+}
+
+async function showProduct(productId) {
+  await readProduct(productId);
+  state.view = 'product';
+  if (state.productRefusal) announce(state.productRefusal);
 }
 
 async function showTimes(productId) {
@@ -1394,9 +1443,9 @@ function announceParcel() {
 // ---------------------------------------------------------------- Opening the page
 
 async function start(saved) {
-  const { code, view = null, productType = 'everything' } = { ...recallCodes(), ...saved };
+  const { code, view = null, productType = 'everything', productId = null } = { ...recallCodes(), ...saved };
   Object.assign(state.purchase, { code, isStarted: code !== null });
-  Object.assign(state, { productType, account: recall('account') });
+  Object.assign(state, { productType, productId, account: recall('account') });
   // Only a purchase has to be read first. Without one, the buyer starts at once, while the products are on their way.
   if (code === null) state.view = fits(view) ? view : 'landing';
   if (fits('words')) state.view = 'words'; // until the buyer has chosen what to do with them
@@ -1405,6 +1454,7 @@ async function start(saved) {
     const note = await openShop();
     if (note) say(note.place, note.text, 'attention');
     else if (code !== null && fits(view) && state.view !== 'words') state.view = view;
+    if (isProductMissing()) await readProduct(productId);
     noticeAccount(); // which reads the list, when it is on screen
   });
 }
@@ -1413,6 +1463,7 @@ async function start(saved) {
 function isLoading() {
   if (state.problem !== null) return false;
   if (state.view === 'products') return state.products === null;
+  if (isProductMissing()) return true;
   if (state.view === 'purchases') return state.list === null && state.listRead !== null;
   return state.view === 'waiting';
 }
@@ -1437,15 +1488,17 @@ async function openShop() {
   }
 }
 
-function goTo(view) {
+/** Shows a view. Going back, the focus returns to the button that opened the view before. */
+function goTo(view, openedBy = null) {
   Object.assign(state, { view, tracked: null, typed: {}, focusNext: [] });
   render();
+  if (openedBy) document.getElementById(openedBy)?.focus(); // which also scrolls to it
 }
 
 /** Shows the products behind a door at once, and then again as they are now. */
-async function goToProducts(productType = 'everything') {
+async function goToProducts(productType = 'everything', openedBy = null) {
   state.productType = productType;
-  goTo('products');
+  goTo('products', openedBy);
   await runByItself(async () => {
     await readProducts();
     state.problem = null; // the shop answers, so it can be reached
@@ -1778,14 +1831,16 @@ function waitingView() {
 
 /** Stands where the products will be, until the shop answers. */
 function greyShapes() {
-  const greyCard = () =>
-    element(
-      'div',
-      { class: 'card product' },
-      element('div', { class: 'grey-shape', style: 'height: 200px' }),
-      element('div', { class: 'product-text' }, element('div', { class: 'grey-shape line' }), element('div', { class: 'grey-shape', style: 'height: 88px' }), element('div', { class: 'grey-shape', style: 'height: 44px' })),
-    );
   return [slowMessage(), element('div', { class: 'products', 'aria-hidden': 'true' }, greyCard(), greyCard(), greyCard())];
+}
+
+function greyCard() {
+  return element(
+    'div',
+    { class: 'card product' },
+    element('div', { class: 'grey-shape', style: 'height: 200px' }),
+    element('div', { class: 'product-text' }, element('div', { class: 'grey-shape line' }), element('div', { class: 'grey-shape', style: 'height: 88px' }), element('div', { class: 'grey-shape', style: 'height: 44px' })),
+  );
 }
 
 function slowMessage() {
@@ -1845,7 +1900,6 @@ function productsView() {
 
 function productCard(product) {
   const id = product.product_id;
-  const facts = [typeInWords(product.type), product.stock > 0 && `${product.stock} left`].filter(Boolean);
   return element(
     'li',
     { id: `product-${id}`, class: 'card product' },
@@ -1857,15 +1911,79 @@ function productCard(product) {
         'div',
         { class: 'close-together' },
         element('div', { class: 'name-and-price heading' }, element('h2', null, product.name), element('p', { class: 'figures' }, euros(product.price_euro_cents))),
-        element('p', { class: 'caption figures' }, facts.join(' · ')),
+        typeAndStock(product),
       ),
-      element('p', null, product.description),
-      element('div', { class: 'together' }, productActions(product), messageAt(`times-${id}`), messageAt(`set-${id}`), messageAt(`remove-${id}`)),
+      element(
+        'div',
+        { class: 'together' },
+        element('p', null, product.description),
+        button(`details-${id}`, 'See details', () => run(`details-${id}`, () => showProduct(id)), { look: 'quiet-button', about: product.name, busyText: 'Opening…' }),
+        messageAt(`details-${id}`),
+      ),
+      actionsWithMessages(product),
     ),
   );
 }
 
-function productActions(product) {
+function typeAndStock({ type, stock }) {
+  const facts = [typeInWords(type), stock > 0 && `${stock} left`].filter(Boolean);
+  return element('p', { class: 'caption figures' }, facts.join(' · '));
+}
+
+/** What a buyer can do with a product, on its card and on its page. The page has a way on when it is sold out. */
+function actionsWithMessages(product, wayOnWhenSoldOut = null) {
+  const id = product.product_id;
+  return element('div', { class: 'together' }, productActions(product, wayOnWhenSoldOut), messageAt(`times-${id}`), messageAt(`set-${id}`), messageAt(`remove-${id}`));
+}
+
+/** The page of one product. Until the shop has answered, grey shapes stand there. */
+function productView() {
+  const { product, productId, productRefusal, productType } = state;
+  const listName = productType === 'everything' ? 'Products' : doors[productType].name;
+  return element(
+    'div',
+    { id: 'view-product', class: 'apart' },
+    element('div', null, button('back-to-products', `Back to ${listName.toLowerCase()}`, () => goToProducts(productType, `details-${productId}`), { look: 'quiet-button' })),
+    product ? productInFull(product) : viewTitle('Product'),
+    isLoading() && [slowMessage(), element('div', { class: 'narrow', 'aria-hidden': 'true' }, greyCard())],
+    productRefusal && refusedProduct(productRefusal),
+  );
+}
+
+/** Why there is no product to show, unless the message above gives the same reason: what the buyer tried was refused too. */
+function refusedProduct(refusal) {
+  // Only the advice is cut off. The reason holds the name of the product, and a name can have a full stop in it.
+  const reason = refusal.replace(' If your cart already holds it, you can still buy it.', '');
+  const isSaidAbove = state.message?.text.startsWith(reason);
+  return element('div', { class: 'together' }, !isSaidAbove && element('p', null, refusal), seeProductsButton());
+}
+
+function productInFull(product) {
+  const { name, price_euro_cents, description, facts, how_to_receive, warning, notices } = product;
+  return element(
+    'div',
+    { class: 'card product narrow' },
+    drawing(product),
+    element(
+      'div',
+      { class: 'product-text' },
+      element('div', { class: 'close-together' }, viewTitle(name), element('p', { class: 'heading figures' }, euros(price_euro_cents)), typeAndStock(product)),
+      element('p', null, description),
+      element('dl', { class: 'facts' }, facts.map((fact) => [element('dt', null, fact.name), element('dd', null, fact.value)])),
+      element('section', { class: 'together' }, element('h2', null, 'How you receive it'), element('p', null, how_to_receive)),
+      warning && element('div', { id: 'warning', class: 'message attention' }, icon('notice'), element('span', null, element('strong', null, 'Important:'), ' ', warning)),
+      element('section', { class: 'together' }, element('h2', null, 'Before you buy'), element('ul', { class: 'notices' }, notices.map((notice) => element('li', null, notice)))),
+      actionsWithMessages(product, seeProductsButton()),
+    ),
+  );
+}
+
+/** The way on when there is nothing here to buy. */
+function seeProductsButton() {
+  return button('see-products', 'See the products', goToProducts, { look: 'main' });
+}
+
+function productActions(product, wayOnWhenSoldOut) {
   const id = product.product_id;
   const item = itemInCart(id);
   if (product.type === 'service') {
@@ -1880,7 +1998,7 @@ function productActions(product) {
       ? [statusLabel('In your cart', 'done', `in-cart-${id}`), removeButton(id, product.name)]
       : button(`set-${id}`, 'Add to cart', () => run(`set-${id}`, () => setQuantity(id, 1)), { look: 'main', about: product.name, busyText: 'Adding…' });
   }
-  if (!item && product.stock === 0) return [statusLabel('Sold out', 'plain'), messageAt(quantityField(id))];
+  if (!item && product.stock === 0) return [statusLabel('Sold out', 'plain'), wayOnWhenSoldOut, messageAt(quantityField(id))];
   return [
     item && statusLabel(`In your cart: ${item.quantity}`, 'done', `in-cart-${id}`),
     quantityForm(product, item?.quantity ?? 1, item ? 'Change' : 'Add to cart', item ? null : 'main'),
@@ -2171,7 +2289,7 @@ function timesView() {
       element('p', { class: 'quiet' }, times.length > 0 ? `Every free time up to ${last_day_shown} is here.` : `Every time up to ${last_day_shown} is taken.`),
       times.length > 0
         ? button('back-from-times', 'Back without choosing', () => goTo(state.viewBeforeTimes), { look: 'quiet-button' })
-        : button('see-products', 'See the products', goToProducts, { look: 'main' }),
+        : seeProductsButton(),
     ),
     times.length > 0 && element('ul', { class: 'card items' }, daysOf(times).map((day) => dayOfTimes(day, chosen))),
   );
@@ -2221,7 +2339,7 @@ function cartView() {
       { id: 'view-empty-cart', class: 'together' },
       viewTitle('Your cart is empty'),
       element('p', null, 'What you choose waits here until you pay.'),
-      button('see-products', 'See the products', goToProducts, { look: 'main' }),
+      seeProductsButton(),
     );
   }
   return element(
@@ -2462,6 +2580,7 @@ const views = {
   waiting: waitingView,
   landing: landingView,
   products: productsView,
+  product: productView,
   track: trackView,
   purchases: purchasesView,
   words: wordsView,
@@ -2476,6 +2595,7 @@ let shown = { view: 'waiting', productType: 'everything', problem: null, message
 
 /** Draws the whole page from the state. */
 function render() {
+  takePricesOfCart();
   const focused = document.activeElement;
   const wordsBefore = document.body.textContent;
   messageIsPlaced = false;
@@ -2503,19 +2623,63 @@ function render() {
   if (hasNewMessage || document.body.textContent !== wordsBefore) lastChangedAt = Date.now();
 }
 
+/** A product in the cart costs the same on its card and on its page. This stays so when it leaves the cart again. */
+function takePricesOfCart() {
+  for (const { product_id, price_euro_cents } of state.purchase.cart?.items ?? []) {
+    for (const product of [state.product, ...(state.products ?? [])]) {
+      if (product?.product_id === product_id) product.price_euro_cents = price_euro_cents;
+    }
+  }
+}
+
 /**
- * The focus goes to a new problem or to the title of a new view. Otherwise it stays, also in a field when the problem
- * came by itself. When what had it is gone, it goes to what appeared instead.
+ * The focus goes to a new problem or to the title of a new view, and the page to its top. On a small screen, a title
+ * that is still out of sight there is scrolled to. Otherwise the focus stays, also in a field when the problem came by
+ * itself. When what had it is gone, it goes to what appeared instead.
  */
 function moveFocus(focused) {
   const staysInField = state.problemCameByItself && isField(focused) && focused.isConnected;
   const hasNewProblem = state.problem !== null && state.problem !== shown.problem && !staysInField;
-  const hasNewView = (state.view !== shown.view || state.productType !== shown.productType) && shown.view !== 'waiting';
+  const opensView = state.view !== shown.view || state.productType !== shown.productType;
+  const hasNewView = opensView && shown.view !== 'waiting';
   const isGone = focused !== document.body && !focused.isConnected;
-  if (!hasNewProblem && !hasNewView && !isGone) return;
-  const wanted = hasNewProblem ? ['problem-title'] : [...(hasNewView ? [] : state.focusNext), 'view-title', 'problem-title'];
-  document.getElementById(wanted.find((id) => document.getElementById(id))).focus({ preventScroll: true });
+  const wanted = hasNewProblem ? ['problem-title'] : [...(opensView ? [] : state.focusNext), 'view-title', 'problem-title'];
+  const target = firstPart(wanted);
+  if (hasNewProblem || hasNewView || isGone) target.focus({ preventScroll: true });
   if (hasNewProblem || hasNewView) scrollTo(0, 0);
+  if (opensView && !hasNewProblem) scrollDownTo(target);
+}
+
+/** The first of these parts that is on the page. */
+function firstPart(ids) {
+  return ids.map((id) => document.getElementById(id)).find(Boolean);
+}
+
+/**
+ * Keeps the first of these parts that is there in view: what was pressed may stand lower now, or the cart bar may have
+ * appeared over it. That only happens where the bar is. The words of the part have just changed, so no button takes the
+ * second click of a double click.
+ */
+function keepInView(ids) {
+  const part = firstPart(ids);
+  if (part && !document.getElementById('cart-bar').hidden) scrollDownTo(part);
+}
+
+/** Scrolls just far enough to show this part, when it ends below what the buyer can see. */
+function scrollDownTo(part) {
+  if (part.getBoundingClientRect().bottom > endOfScreen()) part.scrollIntoView({ block: 'nearest' });
+}
+
+/** Whether the buyer can see some of this part. */
+function isOnScreen(id) {
+  const place = document.getElementById(id)?.getBoundingClientRect();
+  return place !== undefined && place.bottom > 0 && place.top < endOfScreen();
+}
+
+/** How far down the buyer can see: to the cart bar, when it is there. */
+function endOfScreen() {
+  const cartBar = document.getElementById('cart-bar');
+  return cartBar.hidden ? innerHeight : cartBar.getBoundingClientRect().top;
 }
 
 function isField({ nodeName }) {
@@ -2617,7 +2781,7 @@ function codePanel() {
 
 function cartBar() {
   const { cart } = state.purchase;
-  if (state.view !== 'products' || !(cart?.items.length > 0)) return null;
+  if (!['products', 'product'].includes(state.view) || !(cart?.items.length > 0)) return null;
   return element(
     'div',
     { class: 'width' },
@@ -2650,6 +2814,7 @@ window.claude?.hot?.snapshot(() => ({
   code: codeToKeep(),
   view: state.view === 'times' ? state.viewBeforeTimes : state.view, // the times are not kept
   productType: state.productType,
+  productId: state.productId,
 }));
 if (window.claude?.hot?.ready) window.claude.hot.ready((saved) => start(saved ?? {}));
 else start(window.claude?.hot?.data ?? {});

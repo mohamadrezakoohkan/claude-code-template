@@ -47,7 +47,7 @@ export async function checkout(
     if (needsPickupPoint(items) && pickupPointId === undefined) {
       throw new BuyerError(
         'This cart holds a physical product, so it needs a pickup point.',
-        'Call get_cart to see the pickup_points, then checkout with the pickup_point_id of one of them.',
+        'Call get_cart to see the pickup_points and let the buyer choose one, then call checkout with its pickup_point_id.',
       );
     }
     if (!needsPickupPoint(items) && pickupPointId !== undefined) {

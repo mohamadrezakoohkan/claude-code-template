@@ -9,12 +9,22 @@ The user asked for open questions to be answered this way while they are away. T
 4. Never ask for or store a name, email, address or note.
 
 ## Catalog
-A product can be no longer for sale. Then the shop does not show it, and nobody can put it in a cart. A cart or an order that already holds it goes on as before: its quantity or time can still be changed, and it can be paid and received.
+A product can be no longer for sale. Then the shop does not show it, in the list or on a product page, and nobody can put it in a cart. A cart or an order that already holds it goes on as before: its quantity or time can still be changed, and it can be paid and received.
 
 The sample products are plain and fit any shop: an e-book, a notebook, a mug, a class and a consultation. The earlier ones, about mending, are no longer for sale.
 
+**Product page:** every product for sale has one, and `get_product` gives an agent the same: name, type, price, stock, description, facts, any warning, how, when and where the buyer receives it, and the terms. Buying works without it.
+
+**Facts:** at most eight per product, with fixed names, so that products can be compared. Physical: Contents, Material, Size, Weight and, if it matters, Keep at. Digital: Format, Length, Language. Service: Duration, People, Bring, You leave with. Bring always names the purchase code too, because the buyer shows it there. The sizes and weights of the sample products are made up, like the places.
+
+**Warning:** a danger, a limit on use, or both, only for a product that needs it. It is on the product page, in `find_products` and `get_product`, and in the notices before payment. The five sample products have none. A product card shows no warning, although it has a button to buy. So before a product with a card gets a warning, decide what its card shows.
+
+**Known limit of warnings:** the notices show each warning as it is now, but a payment does not check whether a warning changed after the checkout. So a buyer who has an order open while an update of the shop adds or corrects a warning can pay without having seen the new text. A product that needs a warning therefore has it from the day it is first sold. Solve this before the shop is hosted or shared with anyone.
+
+**Corrected texts:** at each start the shop writes the name, description, facts and warning of its sample products again. Prices, stock, files and places stay, and an order keeps the names it was checked out with.
+
 ## Checkout
-5. An empty cart is refused. A physical line needs a valid pickup point (fixed list of three made-up ones). Without physical lines, none is asked for or stored.
+5. An empty cart is refused. A physical line needs a valid pickup point (fixed list of three made-up ones). The buyer chooses it, so an agent that buys for somebody asks them. Without physical lines, none is asked for or stored.
 6. Checkout refuses lines that are already unavailable, but reserves nothing.
 7. It copies prices in whole cents. The total is the sum of the lines, with no added fees (tax and delivery included).
 8. Order states are `awaiting_payment` and `paid`. Unpaid orders do not expire.
@@ -29,7 +39,7 @@ The sample products are plain and fit any shop: an e-book, a notebook, a mug, a 
 
 ## Receive (only after payment)
 15. Digital: the connector returns the file content itself, as often as asked.
-16. Physical: `on_its_way` -> `ready_for_pickup` -> `collected`. `ready_at` is payment time plus 60 seconds, adjustable for tests, worked out on reading (no background job). Collecting early is refused and shows `ready_at`. Collecting twice returns the first `collected_at`. All physical lines travel as one parcel.
+16. Physical: `on_its_way` -> `ready_for_pickup` -> `collected`. `ready_at` is payment time plus 60 seconds, adjustable for tests, worked out on reading (no background job). Collecting early is refused and shows `ready_at`. Collecting twice returns the first `collected_at`. Collecting is simulated: `collect_parcel` stands for the buyer picking the parcel up, so an agent calls it only then. All physical lines travel as one parcel.
 17. Service: the line is `booked` at payment and shows the time, the place and "show your code". It is `finished` once its hour is over.
 18. Each order line shows its type, its status and the next action.
 
@@ -87,7 +97,7 @@ The list has the newest purchase first: its code, what is in it, the total, when
     - label: "Monday 4 January 2027, 15:00-16:00, Madrid time (UTC+1)"
 
 ## Notices
-Before the cart, and again before payment: tax and delivery are included; orders cannot be cancelled. As soon as there is a code, and again before payment: without an account, a lost code cannot be recovered.
+Before the cart, and again before payment: tax and delivery are included; orders cannot be cancelled; and the warning of a product, if it has one. As soon as there is a code, and again before payment: without an account, a lost code cannot be recovered.
 
 ## Order of work
 E-book, then physical, then services with mixed carts, then the page. One tested commit and push each. After services, give a fresh agent only the tool descriptions and ask it to buy each type.
@@ -126,4 +136,5 @@ Good to know:
 - The order of steps 3 and 4 does not matter. Without the database every call fails, and once it runs they work, without a restart of the app.
 - The Claude app and `npm run dev` can run at the same time. They share the same products, stock and orders.
 - Orders in the Claude app show no download links, because only `npm run dev` can serve them. `get_file` gives the same files.
+- After an update of the shop, quit the Claude app completely and open it again. Until then it runs the old shop, which does not know the new tools.
 - If it does not work, read `~/Library/Logs/Claude/mcp-server-online-shop.log`. If Node was updated or the project folder moved, the paths have changed: do steps 1, 2 and 4 again.

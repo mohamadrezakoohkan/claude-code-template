@@ -4,22 +4,25 @@ import * as z from 'zod';
 import { getPurchases } from '../accounts/accounts.ts';
 import type { BuyerError } from '../buyer-error.ts';
 import { type Cart, getCart, type Item } from '../cart/cart.ts';
+import { findProduct, findProductWithFacts, type Product } from '../catalog/products.ts';
 import { listFiles } from '../delivery/digital-files.ts';
 import { type PaidItemStatus, statusOfPaidItem } from '../delivery/item-status.ts';
 import { getParcel, type Parcel } from '../delivery/parcels.ts';
 import { needsPickupPoint, pickupPoints } from '../delivery/pickup-points.ts';
-import { describeTime, findFreeTimes } from '../delivery/service-times.ts';
+import { describeTime, findFreeTimes, findPlace, openingHoursInWords } from '../delivery/service-times.ts';
 import { type Clock, labelOfMoment, shopTimeZone, toShopTime } from '../delivery/shop-time.ts';
 import { getOrder, type Order } from '../orders/orders.ts';
 import { findPurchaseCode } from '../payments/payments.ts';
 import { downloadLink } from './downloads.ts';
 
-/** What every buyer must know before paying. People read these too, so they name no tools or fields. */
-export const notices = [
-  'Tax and delivery are included in the prices.',
-  'An order cannot be cancelled once it is paid.',
-  'Without an account, a lost purchase code cannot be recovered.',
-];
+/** What every buyer must know before filling a cart. People read these too, so they name no tools or fields. */
+export const noticesBeforeCart = ['Tax and delivery are included in the prices.', 'An order cannot be cancelled once it is paid.'];
+
+/** What every buyer must know as soon as there is a purchase code. */
+export const noticeAboutCode = 'Without an account, a lost purchase code cannot be recovered.';
+
+/** What every buyer must know before paying. */
+export const notices = [...noticesBeforeCart, noticeAboutCode];
 
 // Every agent pays for reading these schemas. z.int() and z.iso.datetime() would add the largest possible number
 // and a long pattern to every field, so these two only name the kind of value.
@@ -85,17 +88,27 @@ export function describeRefusal({ message, nextStep }: BuyerError): ToolErrorRes
   };
 }
 
-export const productsResult = z.object({
-  products: z.array(
-    z.object({
-      product_id: z.string(),
-      name: z.string(),
-      description: z.string(),
-      type: productType,
-      price_euro_cents: euroCents,
-      stock: wholeNumber.nullable().describe('How many are left. null for a digital product, which never runs out, and for a service: find_times shows its free times'),
-    }),
-  ),
+const product = z.object({
+  product_id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  type: productType,
+  price_euro_cents: euroCents,
+  stock: wholeNumber.nullable().describe('How many are left. null for a digital product, which never runs out, and for a service: find_times shows its free times'),
+  warning: z
+    .string()
+    .nullable()
+    .describe('What the buyer must know before buying it, such as a danger or a limit on use: tell the buyer. null when there is nothing'),
+});
+
+export const productsResult = z.object({ products: z.array(product), next_step: nextStep });
+
+export const productResult = product.extend({
+  facts: z
+    .array(z.object({ name: z.string(), value: z.string() }))
+    .describe('What else is known about it. When neither this nor the description answers a question, the shop does not know: do not guess'),
+  how_to_receive: z.string().describe('How, when and where the buyer receives it, in words for the buyer'),
+  notices: z.array(z.string()).describe('Tell the buyer these before filling the cart'),
   next_step: nextStep,
 });
 
@@ -116,7 +129,7 @@ export const cartResult = z.object({
   total_euro_cents: euroCents,
   pickup_points: z
     .array(pickupPoint)
-    .describe('Where the buyer can collect the parcel: checkout needs one of these. Empty without a physical product'),
+    .describe('Where the buyer can collect the parcel. Let the buyer choose one: checkout needs it. Empty without a physical product'),
   next_step: nextStep,
 });
 
@@ -203,6 +216,50 @@ export const codeResult = z.object({
   next_step: nextStep,
 });
 
+/** One product in full, for a buyer who wants to know more before buying it. */
+export async function describeProduct(
+  db: Pool,
+  secondsUntilReady: number,
+  product_id: string,
+): Promise<z.infer<typeof productResult>> {
+  const product = await findProductWithFacts(db, product_id);
+  return {
+    ...product,
+    how_to_receive: await howToReceive(db, product, secondsUntilReady),
+    notices: noticesBeforeCart,
+    next_step: nextStepOfProduct(product),
+  };
+}
+
+/** Each product type has its own case, so a new type does not compile until it has one. People read this too. */
+async function howToReceive(db: Pool, { product_id, type }: Product, secondsUntilReady: number): Promise<string> {
+  switch (type) {
+    case 'digital':
+      return 'The file is in your order right after you pay. You can open it there as often as you like.';
+    case 'physical': {
+      const names = pickupPoints.map((point) => point.name);
+      const anyOfThem = `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`;
+      return `You collect it yourself at a pickup point that you choose when you check out: ${anyOfThem}. It is ready there ${secondsUntilReady} seconds after payment.`;
+    }
+    case 'service':
+      return (
+        `You choose a free time in the next two weeks, ${openingHoursInWords}. ` +
+        `At that time you go to this place and show the purchase code of your order: ${await findPlace(db, product_id)}.`
+      );
+  }
+}
+
+function nextStepOfProduct({ type, stock }: Product): string {
+  if (type === 'service') {
+    return (
+      'To buy it, call find_times with this product_id to see when it is free, then set_time with one of those times and ' +
+      'the purchase_code from create_cart.'
+    );
+  }
+  if (stock === 0) return 'It is sold out. Call find_products to see what else is for sale.';
+  return 'To buy it, call set_quantity with this product_id, the quantity and the purchase_code from create_cart.';
+}
+
 export async function describeTimes(db: Pool, product_id: string, now: Clock): Promise<z.infer<typeof timesResult>> {
   const { product_name, place, times, last_day_shown } = await findFreeTimes(db, product_id, now);
   return {
@@ -244,7 +301,7 @@ function nextStepOfCart(cart: Cart): string {
     return `Save the purchase_code now: it opens this cart and its order, and without an account it cannot be recovered. ${howToFillCart}`;
   }
   const checkout = needsPickupPoint(cart.items)
-    ? 'Call checkout with this purchase_code and a pickup_point_id from pickup_points'
+    ? 'Let the buyer choose one of the pickup_points. Then call checkout with this purchase_code and its pickup_point_id'
     : 'Call checkout with this purchase_code';
   return `${checkout} to order these items. To change them first, use set_quantity, or set_time for the time of a service.`;
 }
@@ -276,7 +333,11 @@ export async function describeOrder(
       items: order.items.map((item) => ({ ...describeItem(item), status: 'awaiting_payment', next_action })),
       parcel: null,
       downloads: [],
-      notices: needsPickupPoint(order.items) ? [...notices, parcelNotice(secondsUntilReady)] : notices,
+      notices: [
+        ...(await warningsOf(db, order.items)),
+        ...notices,
+        ...(needsPickupPoint(order.items) ? [parcelNotice(secondsUntilReady)] : []),
+      ],
       next_step: next_action,
     };
   }
@@ -364,14 +425,26 @@ function describeParcel(parcel: Parcel | undefined) {
   };
 }
 
+/** The warnings of what was ordered, as they are now. A buyer reads them here for the last time before paying. */
+async function warningsOf(db: Pool, items: Item[]): Promise<string[]> {
+  const warnings: string[] = [];
+  for (const { product_id, product_name } of items) {
+    const { warning } = await findProduct(db, product_id);
+    if (warning) warnings.push(`About "${product_name}": ${warning}`);
+  }
+  return warnings;
+}
+
 function parcelNotice(secondsUntilReady: number): string {
   return `The parcel is ready at the pickup point ${secondsUntilReady} seconds after payment.`;
 }
 
 const nextActions: Record<PaidItemStatus, string> = {
   ready_to_download: 'Call get_file with this product_id to get the content, or open its url if downloads has one.',
-  on_its_way: 'Wait as many seconds as the ready_in_seconds of the parcel says, then call collect_parcel.',
-  ready_for_pickup: 'Call collect_parcel to collect the parcel at the pickup point.',
+  on_its_way:
+    'Wait as many seconds as the ready_in_seconds of the parcel says. Then tell the buyer that it is ready, and call collect_parcel once the buyer picks it up.',
+  ready_for_pickup:
+    'Tell the buyer that the parcel is ready at the pickup point. Call collect_parcel once the buyer picks it up: the call stands for that.',
   collected: 'Nothing: the buyer has it.',
   booked: 'Go to the service_place at the service_time and show your code: the purchase_code of this order.',
   finished: 'Nothing: the time of this service has passed.',

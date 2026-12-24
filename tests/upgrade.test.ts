@@ -115,6 +115,52 @@ async function addSampleProductsOfFourthVersion(db: Pool): Promise<void> {
 /** What the versions with accounts but without replaced codes do to put every purchase in every account. */
 const saveAsBefore = 'INSERT INTO account_purchases (account_id, cart_id) SELECT accounts.id, carts.id FROM accounts, carts ON CONFLICT DO NOTHING';
 
+/** Does what the fifth to the eighth version did each time they started: they already had the products of today. */
+async function addSampleProductsOfEighthVersion(db: Pool): Promise<void> {
+  await db.query(`
+    INSERT INTO products (id, name, description, type, price_euro_cents, stock, is_for_sale) VALUES
+      ('e-book', 'E-book', 'A sample e-book.', 'digital', 490, NULL, true),
+      ('notebook', 'Notebook', 'A lined notebook.', 'physical', 650, 25, true),
+      ('mug', 'Mug', 'A white mug.', 'physical', 1200, 1, true),
+      ('class', 'Class', 'One hour of teaching.', 'service', 2800, NULL, true),
+      ('consultation', 'Consultation', 'One hour of advice.', 'service', 3500, NULL, true)
+      ON CONFLICT DO NOTHING;
+    INSERT INTO services VALUES ('class', 'The classroom of before'), ('consultation', 'The office of before') ON CONFLICT DO NOTHING;
+    INSERT INTO digital_files
+      VALUES ('e-book', 'e-book.txt', 'text/plain; charset=utf-8', 'THE E-BOOK OF BEFORE') ON CONFLICT DO NOTHING;
+  `);
+}
+
+/** Leaves the database as the eighth version did, with a paid order, a cart, and a price and a stock that changed since. */
+async function useEighthVersion(db: Pool): Promise<void> {
+  await runSqlFiles(db, [
+    '001-first-purchase.sql',
+    '002-physical-products.sql',
+    '003-only-paid-parcels.sql',
+    '004-services.sql',
+    '005-no-longer-for-sale.sql',
+    '006-payment-ids.sql',
+    '007-accounts.sql',
+    '008-replaced-codes.sql',
+  ]);
+  await addSampleProductsOfEighthVersion(db);
+  await db.query(`
+    INSERT INTO carts (code) VALUES ('filled'), ('paid');
+    INSERT INTO cart_items (cart_id, product_id, quantity) SELECT id, 'e-book', 1 FROM carts;
+    INSERT INTO cart_items (cart_id, product_id, quantity) SELECT id, 'notebook', 2 FROM carts;
+    INSERT INTO cart_items (cart_id, product_id, quantity, service_start)
+      SELECT id, 'class', 1, '2027-01-04T10:00:00+01:00' FROM carts WHERE code = 'paid';
+
+    INSERT INTO orders (cart_id, cart_version, pickup_point_id) SELECT id, version, 'old-market' FROM carts WHERE code = 'paid';
+    INSERT INTO order_items (order_id, product_id, product_name, quantity, price_euro_cents, service_start)
+      SELECT orders.id, products.id, name, quantity, price_euro_cents, service_start
+      FROM orders JOIN cart_items USING (cart_id) JOIN products ON products.id = product_id;
+    INSERT INTO payments (order_id, amount_euro_cents, paid_at) SELECT id, 4590, '2026-12-01T12:00:00Z' FROM orders;
+    INSERT INTO booked_times SELECT product_id, service_start, order_id FROM order_items WHERE service_start IS NOT NULL;
+    UPDATE products SET stock = 17, price_euro_cents = 700 WHERE id = 'notebook';
+  `);
+}
+
 /** Leaves the database as the seventh version did, with an account that has a purchase. */
 async function useSeventhVersion(db: Pool): Promise<void> {
   await runSqlFiles(db, [
@@ -126,7 +172,7 @@ async function useSeventhVersion(db: Pool): Promise<void> {
     '006-payment-ids.sql',
     '007-accounts.sql',
   ]);
-  await addSampleProducts(db);
+  await addSampleProductsOfEighthVersion(db);
   await db.query(`
     INSERT INTO accounts (words_fingerprint) VALUES (sha256('eightwordsofbefore'));
     INSERT INTO carts (code) VALUES ('saved before');
@@ -366,6 +412,47 @@ test('a refused cart from before gets a next step that the shop then accepts', a
 
   const order = await shop.call<OrderResult>('checkout', checkout);
   assert.equal((await shop.call<OrderResult>('pay_order', paymentFor(order))).status, 'paid');
+});
+
+test('a shop from before facts and warnings gets them, and keeps its prices, stock, files, places and orders', async (t) => {
+  const shop = await openTestShop(t, { prepareDatabase: useEighthVersion });
+  await addSampleProductsOfEighthVersion(shop.db); // an older version that still runs can start again at any time
+
+  const { price_euro_cents, stock, facts, warning, description } = await shop.call<{
+    price_euro_cents: number;
+    stock: number;
+    facts: object[];
+    warning: string | null;
+    description: string;
+  }>('get_product', { product_id: notebookId });
+  assert.deepEqual([price_euro_cents, stock, facts.length, warning], [700, 17, 4, null]);
+  assert.match(description, /^A lined notebook with a hard cover, A5, 96 pages\./, 'the text of today');
+
+  const paid = await shop.call<OrderResult>('get_order', { purchase_code: 'paid' });
+  assert.equal(paid.total_euro_cents, 4590);
+  assert.deepEqual(
+    paid.items.map((item) => [item.product_name, item.quantity, item.price_euro_cents, item.status, item.service_place]),
+    [
+      ['Class', 1, 2800, 'booked', 'The classroom of before'],
+      ['E-book', 1, 490, 'ready_to_download', null],
+      ['Notebook', 2, 650, 'ready_for_pickup', null],
+    ],
+  );
+  const file = await shop.call<{ content: string }>('get_file', { purchase_code: 'paid', product_id: ebookId });
+  assert.equal(file.content, 'THE E-BOOK OF BEFORE');
+
+  const order = await shop.call<OrderResult>('checkout', { purchase_code: 'filled', pickup_point_id: 'old-market' });
+  assert.equal((await shop.call<OrderResult>('pay_order', paymentFor(order))).total_euro_cents, 490 + 2 * 700);
+  assert.equal(await stockOf(shop, notebookId), 15);
+});
+
+test('a product that an older version of the shop adds after the upgrade has a page without facts', async (t) => {
+  const shop = await openTestShop(t);
+  await shop.db.query(`
+    INSERT INTO products (id, name, description, type, price_euro_cents, is_for_sale) VALUES ('map', 'Map', '', 'digital', 100, true)
+  `);
+  const { facts, warning } = await shop.call<{ facts: object[]; warning: string | null }>('get_product', { product_id: 'map' });
+  assert.deepEqual([facts, warning], [[], null]);
 });
 
 test('a paid order from before keeps its names, prices and file, and the page shows a plain drawing of each type', async (t) => {

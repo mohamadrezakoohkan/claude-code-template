@@ -79,7 +79,8 @@ One family, the system sans-serif. Two weights: regular (400) and emphasized (60
 - **Borders:** 1 px. No shadows: a border is enough.
 - **Touch:** everything that can be pressed is at least 44 by 44 px.
 - **Focus ★:** a 2 px indigo line, 2 px outside what has the focus.
-- **Movement:** none. Nothing on the page moves by itself.
+- **Movement:** none. Nothing on the page moves by itself. It only scrolls after a press or when a view opens: see
+  "Actions".
 
 ### Pictures ★
 
@@ -114,10 +115,13 @@ The whole drawing also has to be clear at 64 px, because the cart and the order 
 - Write for a person who has never bought here: "Read the e-book", not "Call get_file".
 - A button says what happens: "Add to cart", "Pay €76.90", "Collect parcel". Never "OK" or "Submit".
 - A problem says what happened and what to do next. No blame, no codes, no apologies.
-- Prices, times, places, notices and refusals come from the shop. Show them as they are: the page never works them out.
-  It only writes cents as euros, and counts down the seconds that the shop gives.
+- Prices, facts, times, places, warnings, how a product is received, notices and refusals come from the shop. Show them
+  as they are: the page never works them out. It only writes cents as euros, and counts down the seconds that the shop
+  gives.
   One exception: the terms on the landing page are written in the page, because it has to work before the shop answers.
   A test fails when the shop changes its notices, so that both change together.
+- **One price at a time.** When the cart has another price for a product than its card or its page, both show the price
+  of the cart.
 - **A refusal of the shop is two texts.** The first says what happened, for people: show it as it is. The second says
   what to do, for AI agents, and names tools: never show it. For a person, the buttons are the next step.
 - **An item in an order works the same way.** Its status is shown in the words of the page, with a button or a sentence of
@@ -137,7 +141,7 @@ Every component uses only the foundations above. A new one is added here before 
 | --- | --- | --- |
 | **Main button** | The one next step of a view or product | Filled. One per view; in the product list and the paid order, one per product or parcel |
 | **Secondary button** | Another useful step, such as Change or Copy | Outlined. Never next to a second main button |
-| **Quiet button** | A small step back or a rare step, such as Remove or Get a new code | Looks like a link, but keeps the full touch size |
+| **Quiet button** | A small step back, a closer look or a rare step, such as See details, Remove or Get a new code | Looks like a link, but keeps the full touch size |
 
 States of all three: normal, focus, busy, unavailable. While busy, a button keeps its size, says what it is doing
 ("Paying…") and cannot be pressed again. The other buttons wait too.
@@ -149,6 +153,13 @@ States of all three: normal, focus, busy, unavailable. While busy, a button keep
 - **The name of a button starts with its visible words.** When the page has more buttons with those words, a screen reader
   also hears what it is about: "Add to cart: Notebook".
 - **The focus never gets lost.** When the pressed button disappears, the focus goes to what appeared instead.
+- **What was pressed stays in view.** When a press pushes its button down, or makes the cart bar appear over it, the page
+  scrolls just far enough to show the button, or what appeared instead. It does so only when some of the button was on
+  screen just before the answer: a buyer who scrolled away stays there. What went wrong comes first: when a press ends
+  with a card at the top, the page shows that card, also when the same card stood there already. A new message is
+  brought into view too.
+- **A view opens with its title in view.** It starts at its top. When the title would be below the screen or under the
+  cart bar, the page scrolls down just far enough to show it. Going back leads to the button that was pressed instead.
 
 ### Choices and fields
 
@@ -167,9 +178,11 @@ States of all three: normal, focus, busy, unavailable. While busy, a button keep
 | **Door** | A way in from the landing page | Picture on its own background, name, one line on how you receive it, and an arrow. The whole door is one link-like button. Beside the picture on a phone, below it from 720 px |
 | **Small door** | A way in that is not about products | A row with a small icon, name, one line and an arrow, between thin lines. Below the doors, three in a row from 1000 px |
 | **Terms footer** | The terms a buyer has to know before the cart | At the end of the landing page, on a soft surface: "Payment is simulated: no real money" and "Orders cannot be cancelled" |
-| **Cart bar** | The way on from the products | At the bottom of the products, from the first product on: the total and a secondary button. Never covers what has the focus |
+| **Cart bar** | The way on from the products and the product page | At the bottom of both, from the first product on: the total and a secondary button. Never covers what has the focus |
 | **Card** | Groups one subject | Surface, border and 24 px inside, or 16 px on a phone. Never a card inside a card |
-| **Product card** | One product to buy | Picture, name, price, type and stock, description, then the action at the bottom. Cards in a row are equally high |
+| **Product card** | One product to buy | Picture, name, price, type and stock, description, the quiet button "See details", then the action at the bottom. Cards in a row are equally high |
+| **Fact list** | What a buyer compares | The names and values of the shop, in its order. No heading: the names are the labels. A value stands beside its name, or below it where enlarged text leaves no room for both, so no word is broken |
+| **Warning** | What to know before buying this product | Only when it has one. Attention colours: "Important:" and the text of the shop |
 | **Item row** | One product in the cart or the order | Small picture, name, type, quantity and price, then the details of its type, then its actions |
 | **Order summary** | The last look before the next step | The total in heading size, the notices, then the main button. A quantity that was typed but not saved is saved first, and the new total is shown before the checkout. When the shop refuses that quantity, the message stands below its field |
 | **Status** | How far an item is | A short word on a small coloured surface. Done: In your cart, Paid, Booked, Ready, Collected. Attention: On its way. Soft surface: Sold out, Finished |
@@ -189,13 +202,14 @@ States of all three: normal, focus, busy, unavailable. While busy, a button keep
 
 ## Views
 
-One view at a time, always in this order. A buyer who comes back lands on the view that fits the purchase, and a buyer
-without one on the landing page.
+One view at a time, always in this order. The product page can be skipped. A buyer who comes back lands on the view that
+fits the purchase, and a buyer without one on the landing page.
 
 | View | The one decision | Main button |
 | --- | --- | --- |
 | Landing | Where do I start? | None: the doors are equal |
 | Products | What do I want? | Add to cart, or Choose a time |
+| Product | Is this what I want, and what do I risk? | Add to cart, or Choose a time. Sold out: See the products |
 | Cart | Is this right, and where do I collect it? | Check out |
 | Payment | Do I agree with the total and the notices? | Pay, with the amount |
 | Receive | What do I do now? | Read, or Collect parcel |
@@ -228,6 +242,24 @@ shop pillars in `CLAUDE.md`. From top to bottom:
 
 The landing page needs no answer from the shop, so it is there at once. When the shop cannot be reached, the No
 connection card stands above it.
+
+### Product page
+
+One product in full. "See details" on its card opens it. From top to bottom:
+
+1. The quiet button "Back to products", or "Back to physical products", "Back to digital products" or "Back to
+   services". The focus returns to the "See details" that was pressed.
+2. Picture, name as title, price, type and stock.
+3. Description and fact list.
+4. "How you receive it", with the text of the shop.
+5. The warning, if there is one.
+6. "Before you buy", with the terms of the shop.
+7. The same actions as on the card. The buyer stays here after adding it or choosing a time. When it is sold out: "Sold
+   out" and "See the products".
+
+Without a product to show, the title is "Product". When the shop refuses it, its text and "See the products" stand below.
+When a message above already gives the same reason, only the button stands there. After a refusal or a lost answer, the
+page reads the product again.
 
 ### Around the products
 
@@ -304,7 +336,7 @@ connection card stands above it.
 - **Shop with an AI agent** is a view of its own, with text only: what an agent can do here, how to ask Claude, and how
   another agent connects.
 
-Choosing a time is a step of the Products or the Cart view: it returns to where the buyer was.
+Choosing a time is a step of the Products, the Product or the Cart view: it returns to where the buyer was.
 
 The layout is one column. From 720 px ★, products stand two in a row, and from 1000 px three. The order summary then
 stands next to the cart or the order.

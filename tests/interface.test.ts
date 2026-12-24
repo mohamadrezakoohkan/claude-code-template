@@ -812,7 +812,7 @@ test('a new version of the page keeps the buyer at the same door', async (t) => 
     const screen = await openPage(page, mcp!.callTool, {}, hot);
     assert.equal(screen.part('view-title').textContent, 'Services');
     await screen.press(`times-${classId}`);
-    assert.deepEqual({ ...snapshot() }, { ...purchase, view: 'products', productType: 'service' });
+    assert.deepEqual({ ...snapshot() }, { ...purchase, view: 'products', productType: 'service', productId: null });
   }
 });
 
@@ -1237,6 +1237,7 @@ async function signInToNewAccount(screen: ShopPage, shop: TestShop) {
 /** Everything that asks the shop something, by a button or by itself. */
 const lateAnswers: Record<string, LateAnswer> = {
   'the products': { tool: 'find_products', ask: (screen) => screen.press('to-products') },
+  'the page of a product': { tool: 'get_product', ask: (screen) => screen.press(`details-${notebookId}`) },
   'the times of a service': { tool: 'find_times', ask: (screen) => screen.press(`times-${classId}`) },
   'a new cart': { tool: 'create_cart', ask: (screen) => screen.press(`set-${ebookId}`) },
   'adding a product': { tool: 'set_quantity', ask: (screen) => screen.press(`set-${ebookId}`) },
@@ -1405,11 +1406,11 @@ function assertNothingLeft(screen: ShopPage, when: string): void {
   assert.deepEqual(screen.remembered(), { code: null, earlierCodes: [] }, when);
   assert.doesNotMatch(screen.browser.text(), /purchase_|[a-z]+ [a-z]+/, `${when}, in the browser`);
   assert.doesNotMatch(JSON.stringify(screen.state()), /purchase_[0-9a-f]{32}/, `${when}, in the page`);
-  const { view, purchase, times, tracked, typed, message, account, list, listProblem } = screen.state();
+  const { view, purchase, productId, product, times, tracked, typed, message, account, list, listProblem } = screen.state();
   const emptyPurchase = { code: null, isStarted: false, cart: null, order: null, pickupPointId: null, files: {}, parcelReadyAt: null };
   assert.deepEqual(
-    { view, purchase, times, tracked, typed, message, account, list, listProblem },
-    { view: 'waiting', purchase: emptyPurchase, times: null, tracked: null, typed: {}, message: null, account: null, list: null, listProblem: null },
+    { view, purchase, productId, product, times, tracked, typed, message, account, list, listProblem },
+    { view: 'waiting', purchase: emptyPurchase, productId: null, product: null, times: null, tracked: null, typed: {}, message: null, account: null, list: null, listProblem: null },
     when,
   );
 }

@@ -14,25 +14,26 @@ import { payOrder } from '../payments/payments.ts';
 import * as results from './results.ts';
 
 const instructions = `An online shop for digital products, physical products and services, alone or together in one cart. To buy something:
-1. find_products: see what is for sale, what it costs and how many are left.
+1. find_products: see what is for sale, what it costs and how many are left. get_product: see one product in full, with its facts and how, when and where the buyer receives it.
 2. create_cart: get a private purchase_code. Save it.
 3. Fill the cart. The type of each product says how:
    - digital or physical: set_quantity puts it in the cart or changes how many.
    - service: find_times shows its free times. set_time puts it in the cart at one of them, or changes the time.
    set_quantity with quantity 0 removes a product of any type. get_cart shows the cart again.
-4. checkout: turn the cart into an order. With a physical product in the cart, also choose a pickup point.
+4. checkout: turn the cart into an order. With a physical product in the cart, let the buyer choose a pickup point first.
 5. pay_order: pay. Payment is simulated: no card and no real money.
 6. Receive, by type:
    - digital: get_file returns the content.
-   - physical: collect_parcel collects all of them in one parcel, a little while after payment.
+   - physical: all of them come in one parcel, ready a little while after payment. collect_parcel stands for the buyer picking it up: call it only then.
    - service: the buyer goes to the place at the chosen time and shows the purchase_code.
 get_order shows the order at any time, with the status and the next action of every item.
 A paid order also has a payment_id. track_order shows with it what was bought, how far it is, and where and when it is received. It cannot open or change anything.
 The cart can change until it is paid. After a change, call checkout again.
 Nothing is reserved until it is paid: another buyer can still take the last product or the chosen time.
 Every time has a label in words, on the clock of the shop: show it to the buyer unchanged.
-Before filling the cart, tell the buyer: ${results.notices.join(' ')}
-Before paying, tell the buyer the total.
+Before filling the cart, tell the buyer: ${results.noticesBeforeCart.join(' ')} If a product has a warning, tell the buyer that too.
+As soon as there is a purchase_code, tell the buyer: ${results.noticeAboutCode}
+Before paying, tell the buyer the total and every notice of the order.
 No name, email or account is needed. The purchase_code opens the cart and its order: share it only with the buyer. The payment_id can be shared, but first tell the buyer what it shows.
 An account is optional: eight words that open every purchase in it. Call create_account only when the buyer asks for one. With its words, create_cart puts a new purchase in the account, save_purchase adds an earlier one, and get_purchases lists them all. replace_words gives the account new words. replace_code gives a purchase that was started in the account a new purchase_code, so that a copied one stops working. Whoever has the words has everything in it: share them only with the buyer.
 All prices are in whole euro cents: 490 means €4.90.`;
@@ -78,7 +79,9 @@ export function createShopTools(db: Pool, shopUrl: string | undefined, secondsUn
     'find_products',
     {
       title: 'Find products',
-      description: 'List everything the shop sells, with descriptions, prices and how many are left. Start here. find_times shows when a service is free.',
+      description:
+        'List everything the shop sells, with descriptions, prices, any warning and how many are left. Start here. ' +
+        'get_product shows the facts of one product, and find_times when a service is free.',
       inputSchema: toolInput({}),
       outputSchema: results.productsResult,
       annotations: { readOnlyHint: true, openWorldHint: false },
@@ -88,8 +91,24 @@ export function createShopTools(db: Pool, shopUrl: string | undefined, secondsUn
         products: await findProducts(db),
         next_step:
           'To buy a product, call create_cart, then set_quantity with its product_id. ' +
-          'For a service, call find_times with its product_id to see when it is free, then create_cart and set_time.',
+          'For a service, call find_times with its product_id to see when it is free, then create_cart and set_time. ' +
+          'To know more about a product first, such as its size or weight, call get_product.',
       })),
+  );
+
+  server.registerTool(
+    'get_product',
+    {
+      title: 'See a product',
+      description:
+        'See one product in full: what find_products shows, and also its facts (such as size, weight, length or what to bring), ' +
+        'how, when and where the buyer receives it, and the terms. ' +
+        'Use it when the buyer wants to know more about a product, or to compare. Buying works without it.',
+      inputSchema: toolInput({ product_id: productId }),
+      outputSchema: results.productResult,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ product_id }) => answer(() => results.describeProduct(db, secondsUntilReady, product_id)),
   );
 
   server.registerTool(
@@ -207,9 +226,9 @@ export function createShopTools(db: Pool, shopUrl: string | undefined, secondsUn
       inputSchema: toolInput({
         purchase_code: purchaseCode,
         pickup_point_id: z
-          .enum(pickupPointIds, { error: `Give one of ${pickupPointIds.join(', ')}. get_cart describes them in pickup_points` })
+          .enum(pickupPointIds, { error: `Give one of ${pickupPointIds.join(', ')}: the one the buyer chose. get_cart describes them in pickup_points` })
           .optional()
-          .describe('Where to collect the parcel. Required with a physical product in the cart, refused without one'),
+          .describe('Where the buyer chose to collect the parcel. Required with a physical product in the cart, refused without one'),
       }),
       outputSchema: results.orderResult,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -228,7 +247,7 @@ export function createShopTools(db: Pool, shopUrl: string | undefined, secondsUn
       description:
         'Pay the full amount of an order. Payment is simulated: it needs no card and moves no real money. ' +
         'It succeeds when every product is still in stock and every chosen time is still free. Otherwise nothing is charged and the answer says what to do. ' +
-        `Safe to repeat: an order is paid only once. Tell the buyer first: ${results.notices.join(' ')}`,
+        `Safe to repeat: an order is paid only once. Tell the buyer first the total and every notice of the order, such as: ${results.notices.join(' ')}`,
       inputSchema: toolInput({
         purchase_code: purchaseCode,
         checkout_number: z
