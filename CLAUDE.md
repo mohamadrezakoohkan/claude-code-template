@@ -10,7 +10,7 @@ Online Shop: a general-purpose online shop for humans and AI agents.
 
 ## Product definition
 
-- **Purpose:** Get the fundamentals of a general-purpose online shop right. It does not target one specific problem.
+- **Purpose:** Get the fundamentals of a general-purpose online shop right. It does not target one specific problem. Bioscience is one category in it.
 - **Customers:** Humans and AI agents.
 - **What we sell:** Physical products, digital products, and services.
 - **Core flow:** Find → cart → checkout → pay → receive, the same for humans and agents. "Receive" means shipping for physical products, a download for digital products, and a booking for services. "Pay" is always simulated.
@@ -26,7 +26,7 @@ Every buyer, human or AI agent, has these four questions in any shop. The landin
 3. **Trust: what do I risk?** The terms come before the cart, not just before payment.
 4. **Receiving: how do I get it?** Collect it, download it, or book a time.
 
-**General purpose, no theme:** names, texts, sample products and pictures fit any shop. Never invent a brand, a niche or a story for it. If one seems needed, ask first.
+**General purpose, no theme:** names, texts, sample products and pictures fit any shop. Never invent a brand, a niche or a story for it. If one seems needed, ask first. The only exception, asked for by the owner, is the category Bioscience: it still has no brand and no story, and the landing page never names it.
 
 ## Technology philosophy
 
